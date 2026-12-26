@@ -4,7 +4,7 @@ Firmware and control page for the SES-imagotag V300 5.9" BWRY GU510, a four-colo
 
 > **Project pages:** [Hackaday.io](https://hackaday.io/project/207941-gecko-slide-open-firmware-for-ses-v300-59-bwry) | [Hackster.io](https://www.hackster.io/steanlab/gecko-slide-open-firmware-for-ses-v300-5-9-bwry-82dd8f) |
 
-Control page ("Gecko Slide"): https://github.com/steanlab/gecko-slide (source: `docs/index.html`).
+<img src="docs/images/gecko-slide.jpg" alt="SES-imagotag V300 (GU510, EDG3-0590A) tag running Gecko Slide firmware" width="100%">
 
 ## What it does
 
