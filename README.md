@@ -4,12 +4,6 @@ Firmware and control page for the SES-imagotag V300 5.9" BWRY GU510, a four-colo
 
 > **Project pages:** [Hackaday.io](https://hackaday.io/project/207941-gecko-slide-open-firmware-for-ses-v300-59-bwry) | [Hackster.io](https://www.hackster.io/steanlab/gecko-slide-open-firmware-for-ses-v300-5-9-bwry-82dd8f) |
 
-
-
-https://github.com/user-attachments/assets/186bc194-f564-40d1-857a-5786471e9222
-
-
-
 Control page ("Gecko Slide"): https://github.com/steanlab/gecko-slide (source: `docs/index.html`).
 
 ## What it does
@@ -20,6 +14,8 @@ Control page ("Gecko Slide"): https://github.com/steanlab/gecko-slide (source: `
 - NFC: a tap shows the next slide and opens the window. The page can read, back up, write (text, link, Wi-Fi), unlock and restore the NFC chip's memory.
 - Fail-safe A/B swap OTA firmware updates directly from the web page with automatic rollback if a trial boot fails.
 - Battery monitor (five CR2450 in parallel), panel temperature from the panel's own sensor (chip sensor as fallback) and optional deep sleep (EM2).
+
+https://github.com/user-attachments/assets/186bc194-f564-40d1-857a-5786471e9222
 
 ## Repository
 
