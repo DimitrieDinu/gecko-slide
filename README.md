@@ -2,6 +2,8 @@
 
 Firmware and control page for the SES-imagotag V300 5.9" BWRY GU510, a four-colour (black, white, yellow, red) e-paper shelf tag built around an EFR32FG22. The tag keeps up to 10 pictures in its external flash, shows them as a slideshow and is controlled from a phone or PC over Bluetooth LE with a web page (Web Bluetooth). Fail-safe OTA bootloader, no cloud, no gateway.
 
+> **Project pages:** [Hackaday.io](https://hackaday.io/project/207941-gecko-slide-open-firmware-for-ses-v300-59-bwry) | [Hackster.io](https://www.hackster.io/steanlab/gecko-slide-open-firmware-for-ses-v300-5-9-bwry-82dd8f) |
+
 
 
 https://github.com/user-attachments/assets/186bc194-f564-40d1-857a-5786471e9222
