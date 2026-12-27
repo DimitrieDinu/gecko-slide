@@ -120,6 +120,7 @@ static void page_done(uint32_t page)
 
 static void page_fail(uint32_t page)
 {
+#ifdef __arm__
   uint8_t res = fl_res.result, wel = fl_res.sr1_wel, fir = fl_res.sr1_first, lst = fl_res.sr1_last;
   uint8_t r[20];
   memset(r, 0, sizeof(r));
@@ -131,6 +132,12 @@ static void page_fail(uint32_t page)
   u.fs = F_ERR;
   if (u.mode == 1) fl_set_range(FL_TEST_LO, FL_TEST_END);
   att_notify(r, 20);
+#else
+  uint8_t r[4] = { 0x92, (uint8_t)page, (uint8_t)(page >> 8), 2 };
+  u.fs = F_ERR;
+  if (u.mode == 1) fl_set_range(FL_TEST_LO, FL_TEST_END);
+  att_notify(r, 4);
+#endif
 }
 
 static void commit_poll(void)
@@ -345,7 +352,8 @@ void up_poll(void)
           if (fl_done && !u.er_run) fl_done = false;
           if (fl_done) {
             fl_done = false; u.er_run = false;
-            if (fl_res.result != FLR_OK) {
+if (fl_res.result != FLR_OK) {
+#ifdef __arm__
               uint8_t res = fl_res.result, wel = fl_res.sr1_wel, fir = fl_res.sr1_first, lst = fl_res.sr1_last;
               uint8_t r[19];
               memset(r, 0, sizeof(r));
@@ -355,6 +363,11 @@ void up_poll(void)
               u.fs = F_ERR;
               fl_set_range(FL_TEST_LO, FL_TEST_END);
               att_notify(r, 19); begin_ack_due = false; break;
+#else
+              u.fs = F_ERR;
+              fl_set_range(FL_TEST_LO, FL_TEST_END);
+              uint8_t r[3] = { 0x90, 4, 1 }; att_notify(r, 3); begin_ack_due = false; break;
+#endif
             }
             u.es++;
           }
