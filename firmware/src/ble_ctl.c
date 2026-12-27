@@ -200,7 +200,8 @@ static void send_hw(uint8_t idx)
   switch (idx) {
     case 0:
       r[2] = FW_VERSION_MAJOR; r[3] = FW_VERSION_MINOR; wr32(r + 4, sys_reset_cause()); wr32(r + 8, slide_uptime_s()); wr32(r + 12, sys_part());
-      att_notify(r, 16);
+      r[16] = FW_VERSION_PATCH;
+      att_notify(r, 17);
       break;
     case 1: {
       if (acc_danger_ok(slide_uptime_s())) sys_eui64(r + 2);       // the chip ID only within 60 s after a tap (zeros and the flag in byte 14 otherwise)

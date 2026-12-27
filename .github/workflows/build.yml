@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   firmware:
     runs-on: ubuntu-24.04
@@ -114,8 +117,18 @@ jobs:
           hdr = open("firmware/inc/ble_sys.h", encoding="utf-8").read()
           maj = re.search(r"#define\s+FW_VERSION_MAJOR\s+(\d+)", hdr).group(1)
           min_ = re.search(r"#define\s+FW_VERSION_MINOR\s+(\d+)", hdr).group(1)
-          run_no = os.environ.get("GITHUB_RUN_NUMBER", "0")
-          ver = f"v{maj}.{min_}.{run_no}"
+          m_pat = re.search(r"#define\s+FW_VERSION_PATCH\s+(\d+)", hdr)
+          pat = m_pat.group(1) if m_pat else "0"
+          ref = os.environ.get("GITHUB_REF", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          if ref.startswith("refs/tags/v"):
+              tag_base = ref_name.split("-", 1)[0]
+              expected = f"v{maj}.{min_}.{pat}"
+              assert tag_base == expected, f"Git tag {ref_name} does not match ble_sys.h {expected}"
+              ver = ref_name
+          else:
+              run_no = os.environ.get("GITHUB_RUN_NUMBER", "0")
+              ver = f"v{maj}.{min_}.{pat}-dev.{run_no}"
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
               f.write(f"FW_VER={ver}\n")
           boot = open("bootloader/sesoid_boot.bin", "rb").read()
@@ -153,9 +166,9 @@ jobs:
 
           <details><summary>Подробности (секции и топ-20 символов)</summary>
 
-          ```text
+          ~~~text
           {txt}
-          ```
+          ~~~
 
           </details>
           """
@@ -163,6 +176,38 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
               f.write(lines)
           PY
+
+      - name: Create GitHub Release
+        if: success() && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p release_assets
+          cp "firmware/gecko-slide-full-${FW_VER}.bin" release_assets/
+          cp "firmware/gecko-slide-${FW_VER}.bin" release_assets/
+          (cd release_assets && sha256sum "gecko-slide-full-${FW_VER}.bin" "gecko-slide-${FW_VER}.bin" > SHA256SUMS.txt)
+          cat > release_notes.md <<EOF
+          ## Gecko Slide ${FW_VER}
+
+          Firmware for SES-imagotag V300 5.9" BWRY (GU510 / EDG3-0590A).
+
+          - \`gecko-slide-full-${FW_VER}.bin\`: initial SWD flash at address \`0x00000\` (includes 16 KiB bootloader and application)
+          - \`gecko-slide-${FW_VER}.bin\`: wireless OTA update from the Web Bluetooth page only (do not flash to \`0x00000\`)
+          - \`SHA256SUMS.txt\`: SHA-256 checksums
+          EOF
+          FLAGS=""
+          case "$FW_VER" in
+            *-*) FLAGS="--prerelease" ;;
+          esac
+          if gh release view "$FW_VER" >/dev/null 2>&1; then
+            gh release upload "$FW_VER" release_assets/* --clobber
+          else
+            gh release create "$FW_VER" release_assets/* \
+              --title "Gecko Slide $FW_VER" \
+              --notes-file release_notes.md \
+              $FLAGS
+          fi
 
       - uses: actions/upload-artifact@v4
         if: always()

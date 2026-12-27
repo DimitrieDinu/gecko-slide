@@ -995,7 +995,7 @@ function renderSlideInfo() {
 function renderHw() {
   const h = tag.hw, kv = $('hwKv'); kv.textContent = '';
   const add = (k, v) => { const a = document.createElement('div'), b = document.createElement('div'); a.textContent = k; if (v instanceof Node) b.appendChild(v); else b.textContent = v; kv.append(a, b); };
-  if (h[0]) { add('Firmware', 'v' + h[0][2] + '.' + h[0][3] + ' (Gecko Slide)'); add('Reset cause', '0x' + u32(h[0], 4).toString(16)); add(TT('Работает'), fmtUp(u32(h[0], 8))); add('PART', '0x' + h8(u32(h[0], 12))); }
+  if (h[0]) { add('Firmware', 'v' + h[0][2] + '.' + h[0][3] + (h[0].length > 16 ? '.' + h[0][16] : '') + ' (Gecko Slide)'); add('Reset cause', '0x' + u32(h[0], 4).toString(16)); add(TT('Работает'), fmtUp(u32(h[0], 8))); add('PART', '0x' + h8(u32(h[0], 12))); }
   if (h[1] && h[1].length > 14 && h[1][14] === 1) { add('EUI-64', TT('опасная команда заблокирована: приложите телефон к метке (NFC) и повторите в течение 60 с')); }
   else if (h[1]) { const id = hex(h[1].slice(2, 10)).replace(/ /g, ''), sp = document.createElement('span'); sp.textContent = id; sp.className = 'blur'; sp.onclick = () => sp.classList.toggle('show'); add('EUI-64', sp); add('MCU Memory', u16(h[1], 10) + ' KB / ' + u16(h[1], 12) + ' KB'); }
   if (h[2]) { add('Flash JEDEC', hex(h[2].slice(2, 5))); add('Panel ID', '0x' + u16(h[2], 5).toString(16).padStart(4, '0')); add('Refresh time', (u32(h[2], 8) / 1000).toFixed(1) + ' s'); }
