@@ -118,18 +118,23 @@ static void page_done(uint32_t page)
 
 static void page_fail(uint32_t page)
 {
-  uint8_t r[10] = {
+  uint8_t res = fl_res.result, wel = fl_res.sr1_wel, fir = fl_res.sr1_first, lst = fl_res.sr1_last;
+  uint32_t nf = fl_res.nonff;
+  uint8_t sr1 = 0, sr2 = 0, sr3 = 0;
+  if (u.mode == 1 && !fl_busy()) {
+    fl_start_info();
+    fl_done = false;
+    sr1 = fl_res.sr1_last; sr2 = fl_res.sr2; sr3 = fl_res.sr3;
+  }
+  uint8_t r[13] = {
     0x92, (uint8_t)page, (uint8_t)(page >> 8), 2,
-    u.mode == 1 ? fl_res.result : 0,
-    u.mode == 1 ? fl_res.sr1_wel : 0,
-    u.mode == 1 ? fl_res.sr1_first : 0,
-    u.mode == 1 ? fl_res.sr1_last : 0,
-    u.mode == 1 ? (uint8_t)fl_res.nonff : 0,
-    u.mode == 1 ? (uint8_t)(fl_res.nonff >> 8) : 0
+    u.mode == 1 ? res : 0, u.mode == 1 ? wel : 0, u.mode == 1 ? fir : 0, u.mode == 1 ? lst : 0,
+    u.mode == 1 ? (uint8_t)nf : 0, u.mode == 1 ? (uint8_t)(nf >> 8) : 0,
+    sr1, sr2, sr3
   };
   u.fs = F_ERR;
   if (u.mode == 1) fl_set_range(FL_TEST_LO, FL_TEST_END);
-  att_notify(r, 10);
+  att_notify(r, 13);
 }
 
 static void commit_poll(void)
