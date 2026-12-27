@@ -62,7 +62,7 @@ static void set_defaults(slide_cfg_t *c)
   c->clean_mode = 0;
   c->batt_low = 70;
   c->batt_crit = 50;
-  c->flags = 0;
+  c->flags = 8;
   c->temp_c = 25;
   c->tx_dbm = 6;
   c->nfc = 0;
