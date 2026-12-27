@@ -16,9 +16,9 @@
 #define MISO_PORT 0
 #define MISO_PIN  4
 
-#define SLICE_PAGE_US  2600u           // radio-free time needed to program or read one page in one go (bit-banged)
-#define SLICE_READ_US  2600u
-#define BUSY_TMO_US    3000000u        // sector erase of this chip takes about 45 ms typically, 400 ms at most
+#define SLICE_PAGE_US  3200u
+#define SLICE_READ_US  3200u
+#define BUSY_TMO_US    3000000u
 
 #define DEMCR      (*(volatile uint32_t *)0xE000EDFCu)
 #define DWT_CTRL   (*(volatile uint32_t *)0xE0001000u)
@@ -34,6 +34,9 @@ static uint32_t cur_addr, off, t0, last_sr_us;
 static uint8_t page_buf[FL_PAGE];
 static uint32_t half_cycles = 19u;
 static bool use_dwt;
+
+static inline uint32_t irq_off(void) { uint32_t p = __get_PRIMASK(); __disable_irq(); return p; }
+static inline void irq_rest(uint32_t p) { if (!p) __enable_irq(); }
 
 static inline void pin_set(int port, int pin) { GPIO->P_SET[port].DOUT = 1u << pin; }
 static inline void pin_clr(int port, int pin) { GPIO->P_CLR[port].DOUT = 1u << pin; }
@@ -57,7 +60,7 @@ static void dwt_init(void)
   use_dwt = (DWT_CYCCNT != a);
   uint32_t mhz = SystemCoreClock / 1000000u;
   if (mhz == 0) mhz = 38u;
-  half_cycles = mhz / 2u;              // ~500 ns half period (~1 MHz SPI regardless of compiler optimization)
+  half_cycles = mhz / 2u;
   if (half_cycles < 12u) half_cycles = 12u;
 }
 
@@ -98,8 +101,8 @@ static uint32_t rbyte(void)
 static inline void cs_low(void) { pin_clr(CS_PORT, CS_PIN); }
 static inline void cs_high(void) { pin_set(CS_PORT, CS_PIN); dly(); dly(); }
 
-static void cmd0(uint32_t c) { cs_low(); wbyte(c); cs_high(); }
-static uint32_t rd_reg(uint32_t c) { cs_low(); wbyte(c); uint32_t v = rbyte(); cs_high(); return v; }
+static void cmd0(uint32_t c) { uint32_t p = irq_off(); cs_low(); wbyte(c); cs_high(); irq_rest(p); }
+static uint32_t rd_reg(uint32_t c) { uint32_t p = irq_off(); cs_low(); wbyte(c); uint32_t v = rbyte(); cs_high(); irq_rest(p); return v; }
 static void addr3(uint32_t a) { wbyte(a >> 16); wbyte(a >> 8); wbyte(a); }
 
 void fl_set_range(uint32_t lo, uint32_t hi) { wr_lo = lo; wr_hi = hi; }
@@ -113,13 +116,13 @@ void fl_init(void)
   dwt_init();
   pin_set(CS_PORT, CS_PIN);
   pin_clr(CLK_PORT, CLK_PIN);
-  setmode(CS_PORT, CS_PIN, 4);       // push-pull
+  setmode(CS_PORT, CS_PIN, 4);
   setmode(CLK_PORT, CLK_PIN, 4);
   setmode(MOSI_PORT, MOSI_PIN, 4);
-  setmode(MISO_PORT, MISO_PIN, 1);   // input
+  setmode(MISO_PORT, MISO_PIN, 1);
   st = S_IDLE;
   fl_done = false;
-  cmd0(0xAB);                        // release from deep power-down (harmless otherwise); the first JEDEC read after power-up was 00 00 00
+  cmd0(0xAB);
   wait_us(60);
   fl_start_info();
   fl_done = false;
@@ -150,9 +153,11 @@ bool fl_start_info(void)
 {
   if (st != S_IDLE) return false;
   begin_op(1);
+  uint32_t p = irq_off();
   cs_low(); wbyte(0x9F);
   uint32_t a = rbyte(), b = rbyte(), c = rbyte();
   cs_high();
+  irq_rest(p);
   fl_res.jedec = (a << 16) | (b << 8) | c;
   fl_res.sr1_last = (uint8_t)rd_reg(0x05);
   fl_res.sr2 = (uint8_t)rd_reg(0x35);
@@ -166,16 +171,18 @@ bool fl_start_info(void)
 bool fl_start_erase(uint32_t addr)
 {
   if (st != S_IDLE || (addr & (FL_SECTOR - 1u)) || addr < wr_lo || addr >= wr_hi) return false;
-  if (ll_free_us() < 1500u) return false;                // try again later
+  if (ll_free_us() < 1500u) return false;
   begin_op(2);
   cur_addr = addr;
-  cmd0(0x06);                                            // write enable
+  uint32_t p = irq_off();
+  cmd0(0x06);
   fl_res.sr1_wel = (uint8_t)rd_reg(0x05);
-  if (!(fl_res.sr1_wel & 2u)) { finish(FLR_NO_WEL); return true; }
+  if (!(fl_res.sr1_wel & 2u)) { irq_rest(p); finish(FLR_NO_WEL); return true; }
   cs_low(); wbyte(0x20); addr3(addr); cs_high();
   t0 = RAIL_GetTime();
   last_sr_us = t0;
-  fl_res.sr1_first = (uint8_t)rd_reg(0x05);              // first sample about 100 us after the command
+  fl_res.sr1_first = (uint8_t)rd_reg(0x05);
+  irq_rest(p);
   st = S_ERASE_WAIT;
   return true;
 }
@@ -187,15 +194,17 @@ bool fl_start_program(uint32_t addr, const uint8_t *data)
   begin_op(3);
   memcpy(page_buf, data, FL_PAGE);
   cur_addr = addr;
+  uint32_t p = irq_off();
   cmd0(0x06);
   fl_res.sr1_wel = (uint8_t)rd_reg(0x05);
-  if (!(fl_res.sr1_wel & 2u)) { finish(FLR_NO_WEL); return true; }
+  if (!(fl_res.sr1_wel & 2u)) { irq_rest(p); finish(FLR_NO_WEL); return true; }
   cs_low(); wbyte(0x02); addr3(addr);
   for (uint32_t i = 0; i < FL_PAGE; i++) wbyte(page_buf[i]);
   cs_high();
   t0 = RAIL_GetTime();
   last_sr_us = t0;
   fl_res.sr1_first = (uint8_t)rd_reg(0x05);
+  irq_rest(p);
   st = S_PROG_WAIT;
   return true;
 }
@@ -210,16 +219,17 @@ bool fl_start_scan(uint32_t addr)
   return true;
 }
 
-// read 256 bytes at cur_addr + off and count non-FF bytes (or compare with page_buf when cmp)
 static uint32_t read_slice(uint32_t a, const uint8_t *cmp)
 {
   uint32_t bad = 0;
+  uint32_t p = irq_off();
   cs_low(); wbyte(0x03); addr3(a);
   for (uint32_t i = 0; i < FL_PAGE; i++) {
     uint32_t v = rbyte();
     if (cmp ? (v != cmp[i]) : (v != 0xFFu)) bad++;
   }
   cs_high();
+  irq_rest(p);
   return bad;
 }
 
@@ -230,7 +240,7 @@ void fl_poll(void)
   switch (st) {
     case S_ERASE_WAIT:
     case S_PROG_WAIT:
-      if ((uint32_t)(now - last_sr_us) < 1000u) return;      // one status read per millisecond at most (it takes about 30 us)
+      if ((uint32_t)(now - last_sr_us) < 1000u) return;
       last_sr_us = now;
       fl_res.sr1_last = (uint8_t)rd_reg(0x05);
       if (!(fl_res.sr1_last & 1u)) {
@@ -250,7 +260,7 @@ void fl_poll(void)
       return;
     case S_PROG_VERIFY:
       if (ll_free_us() < SLICE_READ_US) { DIAG_INC(fl_blocked); return; }
-      fl_res.nonff = read_slice(cur_addr, page_buf);       // here: number of differing bytes
+      fl_res.nonff = read_slice(cur_addr, page_buf);
       finish(fl_res.nonff ? FLR_VERIFY : FLR_OK);
       return;
     case S_SCAN:
@@ -267,10 +277,12 @@ void fl_poll(void)
 bool fl_read_page(uint32_t addr, uint8_t *buf, uint32_t n)
 {
   if (st != S_IDLE || n > FL_PAGE || addr + n > FL_SIZE) return false;
-  if (ll_free_us() < (n > 32u ? SLICE_READ_US : 600u)) { DIAG_INC(fl_blocked); return false; }
+  if (ll_free_us() < (n > 32u ? SLICE_READ_US : 800u)) { DIAG_INC(fl_blocked); return false; }
+  uint32_t p = irq_off();
   cs_low(); wbyte(0x03); addr3(addr);
   for (uint32_t i = 0; i < n; i++) buf[i] = (uint8_t)rbyte();
   cs_high();
+  irq_rest(p);
   return true;
 }
 
@@ -280,31 +292,38 @@ void fl_diag(uint32_t addr, uint8_t out[12])
   uint32_t sv = half_cycles;
   cmd0(0xAB);
   wait_us(60);
+  uint32_t p = irq_off();
   cs_low(); wbyte(0x9F);
   out[0] = (uint8_t)rbyte();
   out[1] = (uint8_t)rbyte();
   out[2] = (uint8_t)rbyte();
   cs_high();
+  irq_rest(p);
   out[3] = (uint8_t)((use_dwt ? 0x80u : 0u) | (sv & 0x7Fu));
 
-  uint32_t p = __get_PRIMASK();
-  __disable_irq();
+  p = irq_off();
   cmd0(0x06);
   out[4] = (uint8_t)rd_reg(0x05);
   cs_low(); wbyte(0x02); addr3(addr); wbyte(0x55); cs_high();
   out[5] = (uint8_t)rd_reg(0x05);
-  if (!p) __enable_irq();
+  irq_rest(p);
   wait_us(5000);
   out[6] = (uint8_t)rd_reg(0x05);
+  p = irq_off();
   cs_low(); wbyte(0x03); addr3(addr); out[7] = (uint8_t)rbyte(); cs_high();
+  irq_rest(p);
 
   half_cycles = 76u;
+  p = irq_off();
   cmd0(0x06);
   out[8] = (uint8_t)rd_reg(0x05);
   cs_low(); wbyte(0x02); addr3(addr + 1u); wbyte(0xAA); cs_high();
   out[9] = (uint8_t)rd_reg(0x05);
+  irq_rest(p);
   wait_us(5000);
+  p = irq_off();
   cs_low(); wbyte(0x03); addr3(addr + 1u); out[10] = (uint8_t)rbyte(); cs_high();
+  irq_rest(p);
   out[11] = (uint8_t)rd_reg(0x05);
   half_cycles = sv;
 }
