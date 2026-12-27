@@ -6,9 +6,9 @@
 <title>Gecko Slide · SES V300</title>
 <meta name="description" content="Gecko Slide: open firmware and a Web Bluetooth control page for the SES-imagotag V300 5.9&quot; BWRY GU510 e-paper tag (EFR32FG22, 720x256, 4 colors).">
 <meta name="author" content="steanlab">
-<link rel="canonical" href="https://steanlab.github.io/SESoid/">
-<meta property="og:url" content="https://steanlab.github.io/SESoid/">
-<meta property="og:image" content="https://steanlab.github.io/SESoid/icons/og.jpg">
+<link rel="canonical" href="https://steanlab.github.io/gecko-slide/">
+<meta property="og:url" content="https://steanlab.github.io/gecko-slide/">
+<meta property="og:image" content="https://steanlab.github.io/gecko-slide/icons/og.jpg">
 <meta name="application-name" content="Gecko Slide">
 <meta name="color-scheme" content="light dark">
 <meta name="format-detection" content="telephone=no">
@@ -25,254 +25,344 @@
   @media (prefers-color-scheme: dark) { :root { --bg:#101215; --card:#181b1f; --fg:#e8eaed; --mut:#9aa0a6; --line:#2d3238; --acc:#8ab4f8; --accfg:#0b1a33; --box:#20242a; --ok:#6fcf8a; --bad:#ff8a80; --warn:#f2b45a; --shadow:none; } }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  header { padding:14px 16px 8px; max-width:1100px; margin:0 auto; display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
-  header h1 { font-size:20px; margin:0; letter-spacing:.2px; } header h1 small { font-weight:400; color:var(--mut); font-size:13px; margin-left:6px; }
-  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border:1px solid var(--line); border-radius:99px; background:var(--card); font-size:13px; }
-  .pill[hidden] { display:none; } .pill.warn { color:var(--warn); border-color:var(--warn); } .pill.bad { color:var(--bad); border-color:var(--bad); }
-  .dot { width:9px; height:9px; border-radius:50%; background:var(--mut); } .on .dot { background:var(--ok); }
-  nav { max-width:1100px; margin:0 auto; padding:0 12px; display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; background:var(--bg); }
-  nav button { border:0; background:none; color:var(--mut); padding:9px 12px; font:inherit; border-bottom:2px solid transparent; cursor:pointer; margin:0; border-radius:0; }
-  nav button.act { color:var(--fg); border-bottom-color:var(--acc); font-weight:600; }
-  main { max-width:1100px; margin:0 auto; padding:14px 16px 40px; }
-  section.tab { display:none; } section.tab.act { display:block; }
+  main { max-width:1100px; margin:0 auto; padding:12px 16px 48px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:0 0 14px; box-shadow:var(--shadow); }
-  .card h2 { font-size:15px; margin:0 0 10px; } .card h3 { font-size:13px; margin:14px 0 6px; color:var(--mut); text-transform:uppercase; letter-spacing:.5px; }
-  .grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:14px; align-items:start; }
-  .edit-grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:14px; align-items:start; }
-  .edit-pv { grid-column:1; } .edit-tune { grid-column:2; grid-row:1 / span 3; } .edit-up { grid-column:1; } .edit-txt { grid-column:1; }
-  @media (max-width:860px) {
-    .grid, .edit-grid { grid-template-columns:1fr; }
-    .edit-pv, .edit-tune, .edit-up, .edit-txt { grid-column:1; grid-row:auto; }
-    .edit-pv { order:1; } .edit-tune { order:2; } .edit-up { order:3; } .edit-txt { order:4; }
-  }
-  button { font:inherit; padding:7px 12px; margin:3px 4px 3px 0; border:1px solid var(--line); background:var(--box); color:var(--fg); border-radius:8px; cursor:pointer; }
+  .card h2 { font-size:16px; margin:0 0 10px; } .card h3 { font-size:13px; margin:14px 0 6px; color:var(--mut); text-transform:uppercase; letter-spacing:.5px; }
+  .hd-top { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
+  .hd-top h1 { font-size:20px; margin:0; letter-spacing:.2px; } .hd-top h1 small { font-weight:400; color:var(--mut); font-size:13px; margin-left:6px; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border:1px solid var(--line); border-radius:99px; background:var(--card); font-size:13px; }
+  .pill[hidden] { display:none; } .pill.warn { color:var(--warn); border-color:var(--warn); } .pill.bad { color:var(--bad); border-color:var(--bad); } .pill.ok { color:var(--ok); border-color:var(--ok); }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--mut); } .on .dot { background:var(--ok); }
+  .hd-act { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin-top:10px; }
+  #hwLine { font-size:13px; color:var(--mut); margin-top:6px; } #hwLine[hidden] { display:none; }
+  .banner { margin:10px 0 0; padding:10px 12px; border:1px solid var(--acc); border-radius:10px; background:var(--box); font-size:14px; }
+  .banner.warn { border-color:var(--warn); } .banner.bad { border-color:var(--bad); color:var(--bad); }
+  .banner[hidden] { display:none; }
+  #prog { margin:10px 0 0; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:var(--box); display:none; }
+  #prog.on { display:block; }
+  #pst { font-weight:600; font-size:14px; }
+  #pbar { height:10px; background:var(--line); border-radius:6px; overflow:hidden; margin:6px 0 4px; }
+  #pbar i { display:block; height:100%; width:0; background:var(--acc); transition:width .25s; }
+  #pdet { font-size:13px; color:var(--mut); font-variant-numeric:tabular-nums; }
+  button { font:inherit; padding:7px 12px; margin:2px 4px 2px 0; border:1px solid var(--line); background:var(--box); color:var(--fg); border-radius:8px; cursor:pointer; }
   button:hover:not(:disabled) { border-color:var(--acc); } button:disabled { opacity:.45; cursor:default; }
   button.p { background:var(--acc); color:var(--accfg); border-color:var(--acc); font-weight:600; }
   button.d { color:var(--bad); }
-  select, input[type=number], input[type=text] { font:inherit; padding:5px 7px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); max-width:100%; }
+  button.sm { padding:5px 10px; font-size:13px; }
+  select, input[type=number], input[type=text], input[type=password], textarea { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); max-width:100%; }
   input[type=range] { width:100%; accent-color:var(--acc); margin:0; }
   input[type=color] { width:34px; height:28px; padding:0; border:1px solid var(--line); border-radius:6px; background:none; }
   .row { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:4px 0; }
-  .ctl { display:grid; grid-template-columns:116px minmax(0,1fr) 54px; gap:8px; align-items:center; margin:3px 0; font-size:14px; }
+  .chk-inline { display:inline-flex; align-items:center; gap:6px; font-size:14px; cursor:pointer; }
+  .ctl { display:grid; grid-template-columns:126px minmax(0,1fr) 54px; gap:8px; align-items:center; margin:5px 0; font-size:14px; }
   .ctl output { text-align:right; color:var(--mut); font-variant-numeric:tabular-nums; }
-  .ctl.sel { grid-template-columns:116px minmax(0,1fr); }
+  .ctl.sel { grid-template-columns:126px minmax(0,1fr); }
+  .rng-wrap { display:flex; align-items:center; gap:6px; min-width:0; }
+  .rng-step { padding:2px 8px; margin:0; min-width:30px; font-weight:600; line-height:1.2; }
   .n { color:var(--mut); font-size:13px; margin:4px 0 8px; }
-  #pvwrap { position:relative; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#000; touch-action:none; }
+  .sub { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:14px; align-items:start; }
+  .edit-grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:14px; align-items:start; }
+  .edit-left { display:flex; flex-direction:column; gap:12px; min-width:0; }
+  .edit-tune { min-width:0; }
+  @media (max-width:860px) { .grid, .edit-grid { grid-template-columns:1fr; } }
+  #pvwrap { position:relative; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#000; touch-action:pan-y; }
+  #pvwrap.has-src { touch-action:none; }
   #pvwrap.drop { outline:3px dashed var(--acc); outline-offset:-3px; }
   #pv { display:block; width:100%; height:auto; image-rendering:pixelated; cursor:grab; aspect-ratio:720/256; }
-  #pvhint { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; color:#cfd3d8; font-size:14px; padding:20px; pointer-events:none; }
+  #pvhint { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; color:#cfd3d8; font-size:14px; padding:18px; pointer-events:none; }
+  .stat { display:flex; gap:10px; flex-wrap:wrap; font-size:13px; color:var(--mut); margin:4px 0; } .sw { display:inline-block; width:11px; height:11px; border-radius:3px; border:1px solid var(--line); vertical-align:-1px; margin-right:3px; }
+  .upbar { padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--box); }
+  .textbox { padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--box); margin:6px 0; }
+  .textbox[hidden] { display:none; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:10px; margin-top:8px; }
+  .tile { border:1px solid var(--line); border-radius:10px; padding:9px; background:var(--card); display:flex; flex-direction:column; gap:6px; position:relative; }
+  .tile.cur { border-color:var(--acc); box-shadow:0 0 0 2px color-mix(in srgb, var(--acc) 30%, transparent); }
+  .tile.sel { outline:2px solid var(--acc); }
+  .tile img { width:100%; aspect-ratio:720/256; border-radius:6px; background:#000; image-rendering:pixelated; display:block; cursor:pointer; }
+  .tile .empty { width:100%; aspect-ratio:720/256; border-radius:6px; background:#000; display:flex; align-items:center; justify-content:center; color:#8a8f96; font-size:13px; text-align:center; padding:6px; cursor:pointer; }
+  .tile .hd { display:flex; justify-content:space-between; align-items:center; gap:6px; font-weight:600; font-size:14px; }
+  .tile.add { border-style:dashed; align-items:center; justify-content:center; min-height:132px; cursor:pointer; color:var(--acc); font-weight:600; text-align:center; background:var(--box); }
+  .tile.add:hover { border-color:var(--acc); }
+  .tile.add .plus { font-size:28px; line-height:1; }
+  .fgrid { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .badge { font-size:12px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); color:var(--mut); font-weight:400; }
+  .badge.ok { color:var(--ok); border-color:var(--ok); } .badge.bad { color:var(--bad); border-color:var(--bad); } .badge.warn { color:var(--warn); border-color:var(--warn); }
+  .wiz-step { display:flex; align-items:center; gap:8px; padding:4px 0; font-size:14px; }
+  .wiz-ico { width:18px; text-align:center; font-weight:700; }
+  .wiz-step.done { color:var(--ok); } .wiz-step.act { font-weight:600; color:var(--acc); }
   .bar { height:10px; background:var(--box); border:1px solid var(--line); border-radius:5px; overflow:hidden; margin:6px 0; } .bar>div { height:100%; width:0; background:var(--acc); transition:width .3s; }
-  .stat { display:flex; gap:10px; flex-wrap:wrap; font-size:13px; color:var(--mut); margin:6px 0; } .sw { display:inline-block; width:11px; height:11px; border-radius:3px; border:1px solid var(--line); vertical-align:-1px; margin-right:3px; }
-  .slots { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
-  .slot { border:1px solid var(--line); border-radius:10px; padding:10px; background:var(--card); } .slot.cur { border-color:var(--acc); box-shadow:0 0 0 2px color-mix(in srgb, var(--acc) 30%, transparent); }
-  .slot .empty { width:100%; aspect-ratio:720/256; border-radius:6px; background:#000; display:flex; align-items:center; justify-content:center; color:#8a8f96; font-size:13px; text-align:center; padding:6px; }
-  .slot .hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-weight:600; }
-  .badge { font-size:12px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); color:var(--mut); font-weight:400; } .badge.ok { color:var(--ok); border-color:var(--ok); } .badge.bad { color:var(--bad); border-color:var(--bad); } .badge.warn { color:var(--warn); border-color:var(--warn); }
-  .kv { display:grid; grid-template-columns:minmax(140px,220px) 1fr; gap:4px 12px; font-size:14px; } .kv div:nth-child(odd) { color:var(--mut); }
+  .kv { display:grid; grid-template-columns:minmax(130px,200px) 1fr; gap:4px 12px; font-size:14px; } .kv div:nth-child(odd) { color:var(--mut); }
   .blur { filter:blur(6px); cursor:pointer; user-select:none; } .blur.show { filter:none; user-select:text; }
-  #log { background:var(--box); border:1px solid var(--line); border-radius:8px; padding:8px; height:340px; overflow:auto; font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; }
-  #toast { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:9px 16px; border-radius:99px; font-size:14px; opacity:0; pointer-events:none; transition:opacity .25s; max-width:90vw; z-index:9; }
-  #toast.show { opacity:.95; }
-  details { margin:8px 0; } summary { cursor:pointer; color:var(--acc); font-weight:500; user-select:none; padding:4px 0; }
+  #log { background:var(--box); border:1px solid var(--line); border-radius:8px; padding:8px; height:260px; overflow:auto; font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; }
+  details.sec { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:0 0 14px; box-shadow:var(--shadow); }
+  details.sec > summary { font-size:16px; font-weight:600; color:var(--fg); cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; }
+  details.sec > summary::after { content:'▾'; color:var(--mut); font-size:14px; transition:transform .15s; }
+  details.sec[open] > summary::after { transform:rotate(180deg); }
+  details.subsec { margin:8px 0; }
+  details.subsec > summary { cursor:pointer; color:var(--acc); font-weight:500; user-select:none; padding:4px 0; }
+  .nfcwarn { padding:8px 10px; border:1px solid var(--warn); border-radius:8px; color:var(--warn); font-size:13px; margin:6px 0; }
+  .danger-note { padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--box); font-size:13px; margin:6px 0; }
+  .danger-note.armed { border-color:var(--ok); color:var(--ok); }
+  #toast { position:fixed; left:16px; right:16px; bottom:16px; margin:0 auto; max-width:680px; text-align:center; background:var(--fg); color:var(--bg); padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; pointer-events:none; transition:opacity .25s; z-index:20; box-shadow:0 4px 16px rgba(0,0,0,.22); }
+  #toast.show { opacity:.96; }
+  #toast.bad { background:var(--bad); color:#fff; }
   .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
-  .sub { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-  #prog { position:sticky; top:0; z-index:6; background:var(--bg); border-bottom:1px solid var(--line); padding:4px 16px 6px; display:none; } #prog.on { display:block; } #prog.busy { background:var(--box); }
-  #pst { font-weight:600; } #pbar { height:14px; background:var(--line); border-radius:7px; overflow:hidden; margin:6px 0 2px; } #pbar i { display:block; height:100%; width:0; background:var(--acc); } #pdet { font-size:14px; min-height:20px; font-variant-numeric:tabular-nums; }
-  #hint { max-width:1100px; margin:6px auto 4px; padding:10px 14px; border:1px solid var(--acc); border-radius:10px; background:var(--box); font-size:14px; }
-  #hint.warn { border-color:var(--warn); }
-  #hwLine { flex-basis:100%; font-size:13px; color:var(--mut); } #hwLine[hidden] { display:none; }
-  #hint[hidden] { display:none; } #hint button { margin-top:6px; }
   @media (max-width:600px) {
-    header h1 small { display:none; }
-    #t-cfg .ctl.sel { grid-template-columns:minmax(0,1fr); gap:2px; margin:9px 0; } #t-cfg .ctl.sel > span:first-child { font-weight:600; }
-    nav { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; } nav button { white-space:nowrap; flex:none; }
+    .hd-top h1 small { display:none; }
+    .ctl.sel { grid-template-columns:minmax(0,1fr); gap:4px; margin:10px 0; }
+    .ctl.sel > span:first-child { font-weight:600; }
+    .ctl { grid-template-columns:minmax(0,1fr) 52px; gap:4px 8px; }
+    .ctl > span:first-child { grid-column:1 / -1; font-weight:500; }
+    .tiles { grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); }
   }
   @media (pointer:coarse) {
-    button, select, input[type=number], input[type=text] { min-height:44px; }
-    input[type=range] { height:30px; } input[type=checkbox] { width:22px; height:22px; }
+    button, select, input[type=number], input[type=text], input[type=password] { min-height:44px; }
+    button.rng-step { min-height:38px; min-width:38px; }
+    input[type=range] { height:32px; } input[type=checkbox] { width:22px; height:22px; }
   }
 </style>
 </head>
 <body>
-<header>
-  <h1>Gecko Slide <small>SES-imagotag V300 5.9″ BWRY</small></h1>
-  <span class="pill" id="connPill"><span class="dot"></span><span id="connTxt">не подключено</span></span>
-  <span class="pill" id="battPill" hidden></span><span class="pill" id="tempPill" hidden></span>
-  <div id="hwLine" hidden></div>
-  <button id="bLang" title="Language / Язык">EN</button><button class="p" id="bConn">Подключиться</button><button id="bReconn" hidden>Переподключиться</button><button id="bDisc" hidden disabled>Отключиться</button><button id="bInstall" hidden title="Установить как приложение: откроется в своём окне и будет работать без интернета">Установить приложение</button><span class="pill" id="pwaPill" hidden title="Страница сохранена в браузере и откроется без интернета"><span class="dot"></span>работает офлайн</span>
-</header>
-<div id="hint" role="note"><b>Как подключиться.</b> Приложите телефон к метке (NFC) и сразу нажмите «Подключиться»: Bluetooth метки открыт 3 минуты после включения, 90 секунд после касания телефоном и 30 секунд после разрыва соединения. <button id="bConnAll" title="Показать в окне выбора все Bluetooth-устройства без фильтра по имени">Все устройства</button></div>
-<div id="prog" aria-live="polite"><div id="pst"></div><div id="pbar"><i></i></div><div id="pdet"></div></div>
-<nav id="tabs">
-  <button data-t="edit" class="act">Изображение</button><button data-t="slots">Слоты и слайдшоу</button><button data-t="cfg">Настройки</button><button data-t="tag">Метка и OTA</button><button data-t="nfc">NFC</button><button data-t="logt">Журнал</button>
-</nav>
 <main>
-
-<!-- ============================ ИЗОБРАЖЕНИЕ ============================ -->
-<section class="tab act" id="t-edit">
-  <div class="edit-grid">
-    <div class="card edit-pv">
-      <div class="row">
-        <button class="p" id="bOpen">Открыть картинку…</button><input type="file" id="file" accept="image/*" hidden>
-        <button id="bPaste">Вставить</button><button id="bDemo">Пример</button><button id="bCalib" title="Таблица четырёх цветов панели для калибровки">Калибровка</button><button id="bCalib2" title="Сравнение без коррекции растискивания и с ней">Проверка</button><button id="bTv" title="Испытательная таблица">ТВ-таблица</button>
-      </div>
-      <div class="n" id="srcName">нет картинки: перетащите файл, вставьте Ctrl+V или откройте</div>
-      <div id="pvwrap"><canvas id="pv" width="720" height="256"></canvas><div id="pvhint">Предпросмотр 720 × 256 (как будет на экране).<br>Перетащите сюда картинку. Колёсиком меняется масштаб, перетаскиванием — положение.</div></div>
-      <div class="stat" id="stat"></div>
-      <div class="row">
-        <button id="bPng" disabled>Скачать PNG</button><button id="bBin" disabled>Скачать кадр (.bin)</button>
-        <span class="n" id="cvInfo" style="margin:0"></span>
-      </div>
+  <section class="card" id="connCard">
+    <div class="hd-top">
+      <h1>Gecko Slide <small>SES-imagotag V300 5.9″ BWRY</small></h1>
+      <span class="pill" id="connPill"><span class="dot"></span><span id="connTxt">не подключено</span></span>
+      <span class="pill" id="battPill" hidden></span>
+      <span class="pill" id="tempPill" hidden></span>
+      <span class="pill" id="dangerPill" hidden></span>
+      <span class="pill" id="pwaPill" hidden title="Страница сохранена в браузере и откроется без интернета"><span class="dot"></span>работает офлайн</span>
     </div>
-
-    <div class="card edit-tune">
-      <div class="row" style="justify-content:space-between">
-        <h2 style="margin:0">Режим</h2>
-        <button id="bResetParams" style="padding:4px 9px;font-size:13px">Сбросить</button>
-      </div>
-      <div class="row" id="presets"></div>
-      <p class="n" id="presetNote"></p>
-      <h3>Кадрирование</h3><div id="c-frame"></div>
-      <div class="row"><button id="bRotL">⟲ 90°</button><button id="bRotR">⟳ 90°</button><button id="bFlipH">Зеркало ↔</button><button id="bFlipV">Зеркало ↕</button><button id="bView">Сбросить вид</button></div>
-      <details>
-        <summary>Тонкая настройка (цвет, палитра, дизеринг)</summary>
-        <h3>Тон и цвет</h3><div id="c-tone"></div>
-        <h3>Палитра панели</h3><div id="c-pal"></div>
-        <div class="row" id="palsw"></div>
-        <h3>Дизеринг</h3><div id="c-dith"></div>
-        <h3>Просмотр</h3><div id="c-view"></div>
-      </details>
+    <div class="hd-act">
+      <button class="p" id="bConn">Подключиться</button>
+      <button id="bReconn" hidden>Переподключиться</button>
+      <button id="bDisc" hidden disabled>Отключиться</button>
+      <label class="chk-inline" id="allDevWrap" title="Показать в окне выбора все Bluetooth-устройства без фильтра по имени"><input type="checkbox" id="cAllDev"><span>Все устройства</span></label>
+      <button id="bInstall" hidden title="Установить как приложение: откроется в своём окне и будет работать без интернета">Установить приложение</button>
+      <button id="bLang" class="sm" title="Language / Язык">🌐 EN</button>
     </div>
+    <div id="hwLine" hidden></div>
+    <div id="prog" aria-live="polite"><div id="pst"></div><div id="pbar"><i></i></div><div id="pdet"></div></div>
+    <div id="warn" class="banner warn" hidden></div>
+    <div id="hint" class="banner" role="note">Коснитесь метки телефоном (NFC) и нажмите «Подключиться»: Bluetooth открыт 3 мин после включения, 90 с после касания NFC и 30 с после отключения.</div>
+  </section>
 
-    <div class="card edit-up">
-      <h2>Загрузка в метку</h2>
-      <div class="row">
-        <label>Слот <select id="upSlot"></select></label>
-        <label><input type="checkbox" id="upShow" checked> показать после загрузки</label>
-        <label><input type="checkbox" id="upList" checked> включить в слайдшоу</label>
-      </div>
-      <div class="row"><button class="p" id="bUpload" disabled>Загрузить кадр в метку</button><button id="bUpStop" disabled>Остановить</button><span class="n" id="upHint" style="margin:0"></span></div>
-      <div id="upRes" class="n"></div>
+  <details class="sec" id="wizDet">
+    <summary>Первый запуск</summary>
+    <div id="wizBody" style="margin-top:8px">
+      <div class="wiz-step" id="wiz1"><span class="wiz-ico">○</span><span>1. Подключитесь к метке (если она спит, коснитесь её телефоном по NFC)</span></div>
+      <div class="wiz-step" id="wiz2"><span class="wiz-ico">○</span><span>2. Проверьте совместимость прошивки и страницы</span></div>
+      <div class="wiz-step" id="wiz3"><span class="wiz-ico">○</span><span>3. Добавьте картинку в свободный слот (+)</span></div>
+      <div class="wiz-step" id="wiz4"><span class="wiz-ico">○</span><span>4. Покажите слайд на экране</span></div>
+      <div class="wiz-step" id="wiz5"><span class="wiz-ico">○</span><span>5. Настройте интервал и включите слайд-шоу</span></div>
+      <div class="row" style="margin-top:8px"><button class="sm" id="bWizHide">Скрыть подсказку</button></div>
     </div>
+  </details>
 
-    <div class="card edit-txt" id="textCard">
-      <h2>Текст на слайд</h2>
-      <textarea id="txtIn" rows="2" style="width:100%;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)" placeholder="Введите текст (можно несколько строк)"></textarea>
-      <div class="ctl sel"><span>Шрифт</span><select id="txtFont"><option value="sans-serif">Без засечек</option><option value="serif">С засечками</option><option value="monospace">Моноширинный</option><option value="Impact, 'Arial Black', sans-serif">Плакатный</option></select></div>
-      <div class="ctl sel"><span>Начертание</span><select id="txtWeight"><option value="bold">Жирный</option><option value="normal">Обычный</option></select></div>
-      <div class="ctl"><span>Размер</span><input type="range" id="txtSize" min="0" max="220" value="0"><output id="txtSizeOut">авто</output></div>
-      <div class="ctl sel"><span>Выравнивание</span><select id="txtAlign"><option value="center">По центру</option><option value="left">Слева</option><option value="right">Справа</option></select></div>
-      <div class="ctl sel"><span>Цвет текста</span><select id="txtFg"><option value="0">Чёрный</option><option value="1">Белый</option><option value="2">Жёлтый</option><option value="3">Красный</option></select></div>
-      <div class="ctl sel"><span>Цвет фона</span><select id="txtBg"><option value="1">Белый</option><option value="0">Чёрный</option><option value="2">Жёлтый</option><option value="3">Красный</option></select></div>
-      <div class="row"><button class="p" id="bText">Поместить в предпросмотр</button></div>
+  <section class="card" id="slotsSec">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">Слоты и слайды</h2>
+      <span id="slideInfo" class="n" style="margin:0"></span>
     </div>
-  </div>
-</section>
-
-<!-- ============================ СЛОТЫ ============================ -->
-<section class="tab" id="t-slots">
-  <div class="card">
-    <div class="row"><button id="bSlots" disabled>Обновить список</button><button id="bNext" disabled>Показать следующий сейчас</button><button id="bEraseAll" class="d" disabled>Стереть все слайды</button>
-      <span id="slideInfo" class="n" style="margin:0"></span></div>
-    <p class="n">Десять слотов во внешней flash метки без сжатия. Картинки запоминаются в браузере (IndexedDB): по контрольной сумме видно совпадение с памятью метки.</p>
-    <div class="slots" id="slotGrid"></div>
-  </div>
-</section>
-
-<!-- ============================ НАСТРОЙКИ ============================ -->
-<section class="tab" id="t-cfg">
-  <div class="card" style="max-width:640px">
-    <h2>Слайдшоу и радио</h2>
-    <div class="ctl sel"><span>Автосмена</span><label><input type="checkbox" id="cEn"> менять слайды сами</label></div>
-    <div class="ctl sel"><span>Порядок</span><select id="cMode"><option value="0">по кругу (1 → 2 → 3 …)</option><option value="1">случайно</option></select></div>
-    <div class="ctl sel"><span>Интервал</span><span class="sub"><select id="cInt"></select><span id="cIntCustomWrap" hidden><input type="number" id="cIntCustom" min="1" max="1440" style="width:80px"> мин</span></span></div>
-    <div class="ctl sel"><span>Температура вручную</span><span class="sub"><input type="number" id="cTemp" min="-20" max="60" style="width:80px"> °C <span class="n" style="margin:0">запасное значение, если не вклюён датчик панели</span></span></div>
-    <div class="ctl sel"><span></span><span class="sub"><span id="cTempInfo" class="n" style="margin:0"></span></span></div>
-    <div class="ctl sel"><span>Полная перерисовка</span><span class="sub"><input type="number" id="cClean" min="0" max="250" style="width:80px" disabled> смен <select id="cCleanMode" disabled><option value="0">белый</option><option value="1">чёрный + белый</option><option value="2">полный цикл (~2 мин)</option></select></span></div>
-    <div class="ctl sel"><span>Мощность Bluetooth</span><span class="sub"><select id="cTx"></select><span id="cTxAct" class="n" style="margin:0"></span></span></div>
-    <div class="ctl sel"><span>Режимы</span><span class="sub"><label><input type="checkbox" id="cDeep" disabled> глубокий сон EM2 (экономия батареи)</label> <label><input type="checkbox" id="cTAuto" disabled> температуру для экрана брать с датчика панели</label> <label><input type="checkbox" id="cRot" disabled> повернуть экран на 180° (метка в корпусе)</label><span id="cFlagInfo" class="n" style="margin:0"></span></span></div>
-    <div class="ctl sel"><span>NFC-касание</span><span class="sub"><label><input type="checkbox" id="cNfc" disabled> касание телефоном листает слайд</label><span id="cNfcInfo" class="n" style="margin:0"></span></span></div>
-    <div class="ctl sel"><span>Батарея</span><span class="sub"><span id="cBattInfo" class="n" style="margin:0">—</span><span>порог <input type="number" id="cBattLow" min="2.1" max="4" step="0.05" style="width:80px" disabled> В, крит. <input type="number" id="cBattCrit" min="2.05" max="4" step="0.05" style="width:80px" disabled> В</span></span></div>
-    <div class="row"><button class="p" id="bCfg" disabled>Применить и сохранить в метке</button><button id="bCfgGet" disabled>Прочитать из метки</button></div>
-  </div>
-</section>
-
-<!-- ============================ МЕТКА И OTA ============================ -->
-<section class="tab" id="t-tag">
-  <div class="grid">
-    <div>
-      <div class="card">
-        <h2>Экран</h2>
-        <div id="pnState" style="font-size:16px;font-weight:600">—</div>
-        <div class="bar"><div id="pnBar"></div></div>
-        <div class="kv" id="pnKv"></div>
-        <h3>Управление</h3>
-        <div class="row"><button id="bShowNext" disabled>Следующий слайд</button><button id="bSplash" disabled>Заставка</button><button class="d" id="bReboot" disabled>Перезагрузить метку</button></div>
-        <div class="row"><span class="n" style="margin:0">Заливка:</span>
-          <button class="fill" data-c="0" disabled>Чёрный</button><button class="fill" data-c="1" disabled>Белый</button><button class="fill" data-c="2" disabled>Жёлтый</button><button class="fill" data-c="3" disabled>Красный</button></div>
-        <div class="row"><span class="n" style="margin:0">Очистка:</span>
-          <button class="fill" data-c="16" disabled>Белый</button><button class="fill" data-c="17" disabled>Чёрный + белый</button><button class="fill" data-c="18" disabled>Полный цикл (~2 мин)</button></div>
-      </div>
-
-      <div class="card">
-        <h2>Обновление прошивки по воздуху (OTA)</h2>
-        <p class="n">Выберите файл <b>gecko-slide-v*.bin</b> (не <code>gecko-slide-full-v*.bin</code>, максимум 112 КиБ). Перед запуском приложите телефон к метке (NFC). После загрузки метка сама перезагрузится; если новая прошивка не выйдет на связь, бутлоадер автоматически откатит старую версию.</p>
-        <div class="row"><button id="bOtaPick">Выбрать прошивку (.bin)…</button><input type="file" id="otaFile" accept=".bin" hidden><span id="otaInfo" class="n" style="margin:0">файл не выбран</span></div>
-        <div class="row"><button class="p" id="bOtaStart" disabled>Обновить прошивку по воздуху</button><button id="bOtaStop" disabled>Остановить</button></div>
-        <div id="otaRes" class="n"></div>
-      </div>
+    <div class="row" style="margin-top:6px">
+      <button id="bSlots" disabled>Обновить</button>
+      <button id="bNext" disabled>Следующий сейчас</button>
+      <button id="bSelMode">Выбрать слайды</button>
+      <button id="bEraseAll" class="d" disabled>Стереть все</button>
     </div>
-
-    <div class="card">
-      <h2>Железо метки</h2>
-      <div class="row"><button id="bHw" disabled>Прочитать</button><span class="n" style="margin:0">уникальный ID виден только здесь; не публикуйте его</span></div>
-      <div class="kv" id="hwKv"><div>—</div><div>нажмите «Прочитать»</div></div>
+    <div class="row" id="selBar" hidden>
+      <button class="sm" id="bSelAll">Выбрать все</button>
+      <button class="sm" id="bSelNone">Снять</button>
+      <button class="sm d" id="bSelDel" disabled>Удалить выбранные</button>
     </div>
-  </div>
-</section>
-
-<!-- ============================ NFC ============================ -->
-<section class="tab" id="t-nfc">
-  <div class="card" style="max-width:680px">
-    <h2>Запись в NFC-метку</h2>
-    <p class="n">Что увидит телефон при прикладывании к метке. На время записи уберите телефон от метки дальше 30 см.</p>
-    <label style="display:block;margin:8px 0 2px">Что записать: <select id="nfcKind"><option value="url">ссылка</option><option value="text">текст</option><option value="wifi">Wi‑Fi (подключение к сети)</option></select></label>
-    <label style="display:block;margin:8px 0 2px" id="nfcUrlLbl"><span id="nfcUrlCap">Ссылка для записи в чип (только латиница):</span> <input type="text" id="nfcUrl" style="width:100%" spellcheck="false"></label>
-    <div id="nfcWifiBox" hidden>
-      <label style="display:block;margin:8px 0 2px">Имя сети (SSID): <input type="text" id="nfcSsid" style="width:100%" spellcheck="false" autocomplete="off"></label>
-      <label style="display:block;margin:8px 0 2px">Пароль: <input type="text" id="nfcPass" style="width:100%" spellcheck="false" autocomplete="off"></label>
-      <label style="display:block;margin:8px 0 2px">Защита: <select id="nfcAuth"><option value="wpa2">WPA2 (пароль)</option><option value="mixed">WPA / WPA2 (пароль)</option><option value="open">открытая сеть</option></select></label>
-      <p class="n">Пароль записывается открытым текстом; работает на Android (iPhone Wi‑Fi из NFC-метки не читает).</p>
-    </div>
-    <div class="n" id="nfcUrlInfo" style="margin:0 0 6px"></div>
-    <div class="row"><button class="p" id="bNfcWr" disabled>Записать в чип</button></div>
-    <pre id="nfcOut2" class="n" style="white-space:pre-wrap;margin:8px 0 0"></pre>
-
-    <details style="margin-top:14px">
-      <summary>Диагностика, резервная копия и снятие блокировки</summary>
-      <label style="display:block;margin:8px 0"><input type="checkbox" id="nfcShow"> показывать серийные данные (не публиковать)</label>
-      <div class="row"><button id="bNfcSnap" disabled>Прочитать чип</button><button id="bNfcStop" disabled>Выключить</button><button id="bNfcGet" disabled>Показать отчёт</button></div>
-      <pre id="nfcOut" class="n" style="white-space:pre-wrap;margin:8px 0 0"></pre>
-      <h3>Копия и блокировка</h3>
-      <div class="row"><button id="bNfcBk" disabled>Сохранить копию чипа</button><button id="bNfcDl" disabled>Скачать копию (.bin)</button><button id="bNfcRestore" disabled>Вернуть запись из копии</button></div>
-      <label style="display:block;margin:10px 0 4px"><input type="checkbox" id="nfcUnOk"> понимаю: будут записаны служебные блоки 00 и 38 (сброс битов блокировки в 0)</label>
-      <div class="row"><button id="bNfcUnlock" disabled>Снять блокировку записи</button></div>
+    <p class="n">Десять слотов во внешней flash метки без сжатия. Миниатюры запоминаются в браузере (IndexedDB).</p>
+    <div class="tiles" id="tileGrid"></div>
+    <details class="subsec" id="fgridDet">
+      <summary>Свободные слоты (<span id="fgridCount">0</span>)</summary>
+      <div class="fgrid" id="fgrid"></div>
     </details>
-  </div>
-</section>
+  </section>
 
-<!-- ============================ ЖУРНАЛ ============================ -->
-<section class="tab" id="t-logt">
-  <div class="card"><div class="row"><button id="bClearLog">Очистить</button><button id="bCopyLog">Скопировать</button></div><div id="log"></div></div>
-</section>
+  <section class="card" id="convCard">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0" id="convTitle">Редактор кадра</h2>
+      <button class="sm" id="bConvClose" hidden>Скрыть</button>
+    </div>
+    <div class="edit-grid" style="margin-top:8px">
+      <div class="edit-left">
+        <div class="row">
+          <button class="p" id="bOpen">Открыть картинку…</button><input type="file" id="file" accept="image/*" hidden>
+          <button id="bPaste">Вставить</button>
+          <button id="bTextToggle">Текст</button>
+          <button id="bDemo">Пример</button>
+        </div>
+        <details class="subsec" style="margin:0">
+          <summary>Тестовые шаблоны</summary>
+          <div class="row">
+            <button class="sm" id="bCalib" title="Таблица четырёх цветов панели для калибровки">Калибровка</button>
+            <button class="sm" id="bCalib2" title="Сравнение без коррекции растискивания и с ней">Проверка</button>
+            <button class="sm" id="bTv" title="Испытательная таблица">ТВ-таблица</button>
+            <button class="sm" id="bOrientTest" title="Сгенерировать тестовую букву F со стрелкой для проверки поворота экрана">Тест ориентации (F)</button>
+          </div>
+        </details>
+        <div class="textbox" id="textBox" hidden>
+          <textarea id="txtIn" rows="2" style="width:100%" placeholder="Введите текст (можно несколько строк)"></textarea>
+          <div class="ctl sel"><span>Шрифт</span><select id="txtFont"><option value="sans-serif">Без засечек</option><option value="serif">С засечками</option><option value="monospace">Моноширинный</option><option value="Impact, 'Arial Black', sans-serif">Плакатный</option></select></div>
+          <div class="ctl sel"><span>Начертание</span><select id="txtWeight"><option value="bold">Жирный</option><option value="normal">Обычный</option></select></div>
+          <div class="ctl"><span>Размер</span><input type="range" id="txtSize" min="0" max="220" value="0"><output id="txtSizeOut">авто</output></div>
+          <div class="ctl sel"><span>Выравнивание</span><select id="txtAlign"><option value="center">По центру</option><option value="left">Слева</option><option value="right">Справа</option></select></div>
+          <div class="ctl sel"><span>Цвет текста</span><select id="txtFg"><option value="0">Чёрный</option><option value="1">Белый</option><option value="2">Жёлтый</option><option value="3">Красный</option></select></div>
+          <div class="ctl sel"><span>Цвет фона</span><select id="txtBg"><option value="1">Белый</option><option value="0">Чёрный</option><option value="2">Жёлтый</option><option value="3">Красный</option></select></div>
+          <div class="row"><button class="p" id="bText">Поместить в предпросмотр</button></div>
+        </div>
+        <div class="n" id="srcName">нет картинки: перетащите файл, вставьте Ctrl+V или откройте</div>
+        <div id="pvwrap"><canvas id="pv" width="720" height="256"></canvas><div id="pvhint">Предпросмотр 720 × 256 (как будет на экране).<br>Перетащите картинку. Двумя пальцами или колёсиком масштаб, двойной тап сбрасывает вид.</div></div>
+        <div class="stat" id="stat"></div>
+        <div class="row">
+          <button id="bPng" disabled>Скачать PNG</button><button id="bBin" disabled>Скачать кадр (.bin)</button>
+          <span class="n" id="cvInfo" style="margin:0"></span>
+        </div>
+        <div class="upbar">
+          <div class="row">
+            <label>Слот <select id="upSlot"></select></label>
+            <label class="chk-inline"><input type="checkbox" id="upShow" checked><span>показать после загрузки</span></label>
+            <label class="chk-inline"><input type="checkbox" id="upList" checked><span>включить в слайдшоу</span></label>
+          </div>
+          <div class="row">
+            <button class="p" id="bUpload" disabled>Загрузить кадр в метку</button>
+            <button id="bUpStop" disabled>Остановить</button>
+            <span class="n" id="upHint" style="margin:0"></span>
+          </div>
+          <div id="upRes" class="n" style="margin-bottom:0"></div>
+        </div>
+      </div>
+
+      <div class="edit-tune">
+        <div class="row" style="justify-content:space-between">
+          <h3 style="margin:0">Режим</h3>
+          <button class="sm" id="bResetParams">Сбросить</button>
+        </div>
+        <div class="row" id="presets"></div>
+        <p class="n" id="presetNote"></p>
+        <h3>Кадрирование</h3><div id="c-frame"></div>
+        <div class="row"><button class="sm" id="bRotL">⟲ 90°</button><button class="sm" id="bRotR">⟳ 90°</button><button class="sm" id="bFlipH">Зеркало ↔</button><button class="sm" id="bFlipV">Зеркало ↕</button><button class="sm" id="bView">Сбросить вид</button></div>
+        <details class="subsec">
+          <summary>Тонкая настройка (цвет, палитра, дизеринг, шлейф)</summary>
+          <h3>Тон и цвет</h3><div id="c-tone"></div>
+          <h3>Палитра панели</h3><div id="c-pal"></div>
+          <div class="row" id="palsw"></div>
+          <h3>Дизеринг</h3><div id="c-dith"></div>
+          <h3>Просмотр и шлейф</h3><div id="c-view"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+  <details class="sec" id="cfgDet">
+    <summary>Слайд-шоу и настройки</summary>
+    <div id="cfgCard" style="margin-top:8px;max-width:680px">
+      <div id="cfgNeedConn" class="banner">Подключитесь к метке, чтобы прочитать и изменить настройки.</div>
+      <div class="ctl sel"><span>Автосмена</span><label class="chk-inline"><input type="checkbox" id="cEn" disabled><span>менять слайды сами</span></label></div>
+      <div class="ctl sel"><span>Порядок</span><select id="cMode" disabled><option value="0">по кругу (1 → 2 → 3 …)</option><option value="1">случайно</option></select></div>
+      <div class="ctl sel"><span>Интервал</span><span class="sub"><select id="cInt" disabled></select><span id="cIntCustomWrap" hidden><input type="number" id="cIntCustom" min="1" max="1440" style="width:80px" disabled> мин</span></span></div>
+      <div class="ctl sel"><span>Температура вручную</span><span class="sub"><input type="number" id="cTemp" min="-20" max="60" style="width:80px" disabled> °C <span class="n" style="margin:0">запасное значение, если не включён датчик панели</span></span></div>
+      <div class="ctl sel"><span></span><span class="sub"><span id="cTempInfo" class="n" style="margin:0"></span></span></div>
+      <div class="ctl sel"><span>Полная перерисовка</span><span class="sub"><input type="number" id="cClean" min="0" max="250" style="width:80px" disabled> смен <select id="cCleanMode" disabled><option value="0">белый</option><option value="1">чёрный + белый</option><option value="2">полный цикл (~2 мин)</option></select></span></div>
+      <div class="ctl sel"><span>Мощность Bluetooth</span><span class="sub"><select id="cTx" disabled></select><span id="cTxAct" class="n" style="margin:0"></span></span></div>
+      <div class="ctl sel"><span>Поворот 180°</span><span class="sub"><label class="chk-inline"><input type="checkbox" id="cRot" disabled><span>переворачивать всё на экране (метка в корпусе)</span></label><button type="button" class="sm" id="bCfgOrientTest">Тест ориентации (F)</button></span></div>
+      <div class="ctl sel"><span>Датчик экрана</span><label class="chk-inline"><input type="checkbox" id="cTAuto" disabled><span>брать температуру панели с её встроенного датчика</span></label></div>
+      <div class="ctl sel"><span>Глубокий сон EM2</span><label class="chk-inline"><input type="checkbox" id="cDeep" disabled><span>экономить батарею, когда окно Bluetooth закрыто</span></label></div>
+      <div class="n" id="cFlagInfo"></div>
+      <div class="ctl sel"><span>NFC-касание</span><span class="sub"><label class="chk-inline"><input type="checkbox" id="cNfc" disabled><span>касание телефоном листает слайд</span></label><span id="cNfcInfo" class="n" style="margin:0"></span></span></div>
+      <div class="ctl sel"><span>Батарея</span><span class="sub"><span id="cBattInfo" class="n" style="margin:0">—</span><span>порог <input type="number" id="cBattLow" min="2.1" max="4" step="0.05" style="width:80px" disabled> В, крит. <input type="number" id="cBattCrit" min="2.05" max="4" step="0.05" style="width:80px" disabled> В</span></span></div>
+      <div class="row" style="margin-top:10px"><button class="p" id="bCfg" disabled>Применить и сохранить в метке</button><button id="bCfgGet" disabled>Прочитать из метки</button></div>
+    </div>
+  </details>
+
+  <details class="sec" id="advDet">
+    <summary>Дополнительно (Экран, OTA, NFC, Железо, Журнал)</summary>
+    <div class="grid" style="margin-top:10px">
+      <div>
+        <div class="card">
+          <h2>Экран</h2>
+          <div id="pnState" style="font-size:16px;font-weight:600">—</div>
+          <div class="bar"><div id="pnBar"></div></div>
+          <div class="kv" id="pnKv"></div>
+          <h3>Управление</h3>
+          <div class="row"><button id="bShowNext" disabled>Следующий слайд</button><button id="bSplash" disabled>Заставка</button><button class="d" id="bReboot" disabled>Перезагрузить метку</button></div>
+          <div class="row"><span class="n" style="margin:0">Заливка:</span>
+            <button class="fill sm" data-c="0" disabled>Чёрный</button><button class="fill sm" data-c="1" disabled>Белый</button><button class="fill sm" data-c="2" disabled>Жёлтый</button><button class="fill sm" data-c="3" disabled>Красный</button></div>
+          <div class="row"><span class="n" style="margin:0">Очистка:</span>
+            <button class="fill sm" data-c="16" disabled>Белый</button><button class="fill sm" data-c="17" disabled>Чёрный + белый</button><button class="fill sm" data-c="18" disabled>Полный цикл (~2 мин)</button></div>
+        </div>
+
+        <div class="card">
+          <h2>Обновление прошивки по воздуху (OTA)</h2>
+          <p class="n">Выберите файл <b>gecko-slide-v*.bin</b> (не <code>gecko-slide-full-v*.bin</code>, максимум 112 КиБ). После загрузки метка перезагрузится, при сбое бутлоадер откатит старую версию.</p>
+          <div id="otaDangerNote" class="danger-note">Для запуска OTA нужно коснуться метки телефоном (NFC) в течение последних 60 с.</div>
+          <div class="row"><button id="bOtaPick">Выбрать прошивку (.bin)…</button><input type="file" id="otaFile" accept=".bin" hidden><span id="otaInfo" class="n" style="margin:0">файл не выбран</span></div>
+          <div class="row"><button class="p" id="bOtaStart" disabled>Обновить прошивку по воздуху</button><button id="bOtaStop" disabled>Остановить</button></div>
+          <div id="otaRes" class="n"></div>
+        </div>
+
+        <div class="card">
+          <h2>Железо метки</h2>
+          <div class="row"><button id="bHw" disabled>Прочитать</button><span class="n" style="margin:0">уникальный ID виден только здесь</span></div>
+          <div class="kv" id="hwKv"><div>—</div><div>нажмите «Прочитать»</div></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>Запись в NFC-метку</h2>
+          <p class="n">Что увидит телефон при прикладывании к метке. На время записи уберите телефон от метки дальше 30 см.</p>
+          <label style="display:block;margin:8px 0 2px">Что записать: <select id="nfcKind"><option value="url">ссылка</option><option value="text">текст</option><option value="wifi">Wi‑Fi (подключение к сети)</option></select></label>
+          <label style="display:block;margin:8px 0 2px" id="nfcUrlLbl"><span id="nfcUrlCap">Ссылка для записи в чип (только латиница):</span> <input type="text" id="nfcUrl" style="width:100%" spellcheck="false"></label>
+          <div id="nfcWifiBox" hidden>
+            <label style="display:block;margin:8px 0 2px">Имя сети (SSID): <input type="text" id="nfcSsid" style="width:100%" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+            <label style="display:block;margin:8px 0 2px">Пароль: <input type="password" id="nfcPass" style="width:100%" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+            <label class="chk-inline" style="margin:4px 0 8px"><input type="checkbox" id="nfcShowPass"><span>показать пароль</span></label>
+            <label style="display:block;margin:8px 0 2px">Защита: <select id="nfcAuth"><option value="wpa2">WPA2 (пароль)</option><option value="mixed">WPA / WPA2 (пароль)</option><option value="open">открытая сеть</option></select></label>
+            <div class="nfcwarn">Пароль записывается открытым текстом: любой, кто поднесёт телефон к метке, сможет его прочитать. Используйте только для гостевой сети (iPhone Wi‑Fi из NFC не читает).</div>
+          </div>
+          <div class="n" id="nfcUrlInfo" style="margin:0 0 6px"></div>
+          <div class="row"><button class="p" id="bNfcWr" disabled>Записать в чип</button></div>
+          <pre id="nfcOut2" class="n" style="white-space:pre-wrap;margin:8px 0 0"></pre>
+
+          <details class="subsec" style="margin-top:12px">
+            <summary>Диагностика, резервная копия и снятие блокировки</summary>
+            <label class="chk-inline" style="margin:8px 0"><input type="checkbox" id="nfcShow"><span>показывать серийные данные (не публиковать)</span></label>
+            <div class="row"><button class="sm" id="bNfcSnap" disabled>Прочитать чип</button><button class="sm" id="bNfcStop" disabled>Выключить</button><button class="sm" id="bNfcGet" disabled>Показать отчёт</button></div>
+            <pre id="nfcOut" class="n" style="white-space:pre-wrap;margin:8px 0 0"></pre>
+            <h3>Копия и блокировка</h3>
+            <div id="nfcDangerNote" class="danger-note">Для снятия блокировки записи нужно коснуться метки телефоном (NFC) в течение последних 60 с.</div>
+            <div class="row"><button class="sm" id="bNfcBk" disabled>Сохранить копию чипа</button><button class="sm" id="bNfcDl" disabled>Скачать копию (.bin)</button><button class="sm" id="bNfcRestore" disabled>Вернуть запись из копии</button></div>
+            <label class="chk-inline" style="margin:10px 0 4px"><input type="checkbox" id="nfcUnOk"><span>понимаю: будут записаны служебные блоки 00 и 38 (сброс битов блокировки в 0)</span></label>
+            <div class="row"><button class="sm" id="bNfcUnlock" disabled>Снять блокировку записи</button></div>
+          </details>
+        </div>
+
+        <div class="card">
+          <h2>Журнал и интерфейс</h2>
+          <div class="row">
+            <button class="sm" id="bWizShow">Показать «Первый запуск»</button>
+            <button class="sm" id="bClearLog">Очистить</button>
+            <button class="sm" id="bCopyLog">Скопировать</button>
+          </div>
+          <div id="log" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+  </details>
 </main>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
 <script>
 'use strict';
 
 const EN_JS = new Map([
   ['нужна прошивка 2.0','needs firmware 2.0'],
-  ['Все режимы по умолчанию выключены. Глубокий сон действует, когда окно Bluetooth закрыто; после касания телефона метка просыпается. Датчик температуры: перед каждым обновлением экрана метка читает температуру у самой панели (при отказе берёт температуру кристалла). Поворот на 180° переворачивает всё, что рисует панель со следующего обновления.','All modes are off by default. Deep sleep runs when the Bluetooth window is closed and wakes on a phone tap. Temperature sensor: reads the panel sensor before each update (falls back to chip die temp). Rotate 180° turns everything drawn from the next update.'],
+  ['Все режимы по умолчанию выключены. Глубокий сон действует, когда окно Bluetooth закрыто; после касания телефона метка просыпается. Датчик температуры: перед каждым обновлением экрана метка читает температуру у самой панели (при отказе берёт температуру кристалла). Поворот на 180° переворачивает всё, что рисует панель со следующего обновления.','All modes except 180° rotation are off by default. Deep sleep runs when the Bluetooth window is closed and wakes on a phone tap. Temperature sensor: reads the panel sensor before each update (falls back to chip die temp). Rotate 180° turns everything drawn from the next update.'],
   ['Идеальная (максимальная насыщенность)','Ideal (maximum saturation)'],
   ['Реальная панель (по калибровочному снимку)','Real panel (from the calibration photo)'],
   ['Своя','Custom'],
@@ -290,7 +380,7 @@ const EN_JS = new Map([
   ['Ретро-растр','Retro halftone'], ['Упорядоченный дизеринг Байера.','Ordered Bayer dithering.'],
   ['Вписывание','Fit'], ['Заполнить (обрезать лишнее)','Fill (crop excess)'], ['Вписать целиком (поля)','Fit whole (margins)'], ['Растянуть','Stretch'],
   ['Цвет полей','Margin color'], ['Чёрный','Black'], ['Белый','White'], ['Жёлтый','Yellow'], ['Красный','Red'],
-  ['Масштаб','Zoom'], ['Шлейф (FPC)','Flex cable (FPC)'], ['слева (как у заставки)','on the left (as on splash)'], ['справа','on the right'],
+  ['Масштаб','Zoom'], ['Раскладка шлейфа','Flex cable'], ['обычная (по умолчанию)','normal (default)'], ['инверсная (справа)','inverted (right)'],
   ['Насыщенность','Saturation'], ['Контраст','Contrast'], ['Яркость','Brightness'], ['Гамма','Gamma'], ['Резкость','Sharpness'],
   ['Авто-уровни','Auto levels'], ['растянуть тона по гистограмме','stretch histogram'],
   ['Палитра','Palette'], ['Выбор цвета','Color matching'], ['Лаб (как видит глаз)','Lab (perceptual)'], ['RGB в линейном свете','Linear RGB'],
@@ -300,7 +390,7 @@ const EN_JS = new Map([
   ['картинка','picture'], ['загружена картинка ','loaded picture: '], ['Не удалось открыть картинку: ','Cannot open picture: '],
   ['чёрный','black'], ['белый','white'], ['жёлтый','yellow'], ['красный','red'],
   ['<span>расчёт ','<span>calc '], [' мс</span>',' ms</span>'], ['кадр ','frame '], [' Б, CRC ',' B, CRC '],
-  ['ошибка конвертера: ','converter error: '], ['4 цвета BWRY','4 colors BWRY'], ['калибровка','calibration'], ['проверка растискивания','dot-gain check'], ['ТВ-таблица','TV test chart'],
+  ['ошибка конвертера: ','converter error: '], ['4 цвета BWRY','4 colors BWRY'], ['калибровка','calibration'], ['проверка растискивания','dot-gain check'], ['ТВ-таблица','TV test chart'], ['тест ориентации','orientation test'],
   ['В буфере нет картинки','No image in clipboard'], ['Нажмите Ctrl+V на странице','Press Ctrl+V on the page'], ['пример','example'], ['текст','text'],
   ['Введите текст','Enter text'], ['авто','auto'], ['Параметры сброшены','Settings reset'],
   ['подключено: ','connected: '], ['не подключено','not connected'], ['переподключаюсь к ','reconnecting to '],
@@ -314,7 +404,7 @@ const EN_JS = new Map([
   ['файл не выбран','no file selected'], ['Этот файл не похож на OTA-прошивку Gecko Slide (неверный размер или таблица векторов)','Not a valid Gecko Slide OTA firmware (bad size or vector table)'],
   ['OTA: прошивка принята, метка перезагружается и обновляется (~3 с)…','OTA: firmware accepted, tag is rebooting to apply (~3 s)…'],
   ['Обновление OTA прервано: ','OTA aborted: '], ['Прошивка передана, метка перезагружается','Firmware uploaded, tag rebooting'],
-  ['все слайды стёрты','all slides erased'], ['слот ','slot '], ['Показать','Show'], ['Загрузить сюда','Upload here'], ['Проверить','Verify'], ['Забыть','Forget'],
+  ['все слайды стёрты','all slides erased'], ['слот ','slot '], ['Показать','Show'], ['Заменить','Replace'], ['Проверить','Verify'], ['Забыть','Forget'],
   ['Настройки отправлены в метку','Settings sent to the tag'], ['Журнал скопирован','Log copied'],
   ['в чип запишется ','will write '], [' байт (',' bytes ('], [' блоков из 7 доступных).',' of 7 blocks).'],
   ['Ссылка записана и проверена чтением.','Record written and verified.'], ['Блокировка снята и проверена чтением.','Write lock cleared and verified.'],
@@ -330,57 +420,79 @@ const EN_JS = new Map([
   ['батарея ','battery '], ['батарея: не измерена','battery: n/a'], [', низкий заряд',', low'], [', критический',', critical'], ['панель ','panel '],
   ['Процессор 38,4 МГц','CPU 38.4 MHz'], [' · флеш для слайдов: занято ',' · slide flash: used '], [' из 10 (',' of 10 ('], [' КиБ), свободно ',' KiB), free '], [' КиБ из 450 КиБ',' KiB of 450 KiB'],
   ['фактически ','actual '], [' в слайдшоу',' in slideshow'], ['совпадает с запомненным','matches saved'], ['в метке другое','different in tag'], ['в метке чужое','foreign in tag'], ['показан','shown'], ['пусто','empty'], ['нет данных с метки','no tag data'],
-  ['Слот ','Slot '], [' выбран для загрузки',' selected for upload'], ['Забыть запомненную картинку слота ','Forget saved image for slot '], ['? В метке она останется.','? It stays in the tag.'],
-  ['Стереть все 10 слайдов в метке? Потребуется приложить телефон (NFC).','Erase all 10 slides in the tag? Requires an NFC tap.'],
-  ['Перезагрузить метку?','Reboot the tag?'], ['Интервал, минут','Interval, min'], ['Полная перерисовка, смен','Full redraw, changes'], ['Режим перерисовки','Redraw mode'], ['Порог предупреждения, В','Warning V'], ['Критический порог, В','Critical V'],
+  ['Слот ','Slot '], [' выбран для загрузки',' selected for upload'], ['Редактор кадра · слот ','Frame editor · slot '], ['Добавить слайд','Add slide'], ['Слот ','Slot '], ['занят','used'],
+  ['NFC-доступ: ','NFC gate: '], ['нужен тап NFC','tap NFC for OTA/reset'], ['Опасные команды открыты ещё ','Dangerous commands open for '], [' с.',' s.'],
+  ['Для запуска OTA нужно коснуться метки телефоном (NFC) в течение последних 60 с.','Tap the phone on the tag (NFC) within the last 60 s before starting OTA.'],
+  ['Для снятия блокировки записи нужно коснуться метки телефоном (NFC) в течение последних 60 с.','Tap the phone on the tag (NFC) within the last 60 s before clearing the write lock.'],
+  ['Страница рассчитана на прошивку v','Page expects firmware v'], [', а в метке v',', but tag runs v'], [' — обновите прошивку или страницу.',' — update firmware or page.'],
+  ['Нажмите ещё раз для сброса всех слайдов','Press again to erase all slides'], ['Нажмите ещё раз для перезагрузки','Press again to reboot'], ['Выбранные миниатюры забыты в браузере','Selected thumbnails removed from browser'],
 ]);
 const EN_HTML = new Map([
   ["не подключено","not connected"], ["Подключиться","Connect"], ["Переподключиться","Reconnect"], ["Отключиться","Disconnect"],
-  ["Установить приложение","Install app"], ["работает офлайн","works offline"], ["Все устройства","All devices"],
-  ["Как подключиться.","How to connect."],
-  ["Приложите телефон к метке (NFC) и сразу нажмите «Подключиться»: Bluetooth метки открыт 3 минуты после включения, 90 секунд после касания телефоном и 30 секунд после разрыва соединения.","Tap your phone on the tag (NFC) and press Connect right away: BLE is open for 3 minutes after power-up, 90 s after an NFC tap, and 30 s after disconnect."],
-  ["Изображение","Image"], ["Слоты и слайдшоу","Slots & slideshow"], ["Настройки","Settings"], ["Метка и OTA","Tag & OTA"], ["Журнал","Log"],
-  ["Открыть картинку…","Open image…"], ["Вставить","Paste"], ["Пример","Example"], ["Калибровка","Calibration"], ["Проверка","Check"], ["ТВ-таблица","TV chart"],
-  ["нет картинки: перетащите файл, вставьте Ctrl+V или откройте","no image: drop a file, paste Ctrl+V, or open one"],
-  ["Предпросмотр 720 × 256 (как будет на экране).","Preview 720 × 256 (as shown on panel)."],
-  ["Перетащите сюда картинку. Колёсиком меняется масштаб, перетаскиванием — положение.","Drop an image here. Scroll to zoom, drag to pan."],
-  ["Скачать PNG","Download PNG"], ["Скачать кадр (.bin)","Download frame (.bin)"],
-  ["Режим","Mode"], ["Сбросить","Reset"], ["Кадрирование","Framing"], ["Зеркало ↔","Mirror ↔"], ["Зеркало ↕","Mirror ↕"], ["Сбросить вид","Reset view"],
-  ["Тонкая настройка (цвет, палитра, дизеринг)","Fine tuning (tone, palette, dithering)"],
-  ["Тон и цвет","Tone & color"], ["Палитра панели","Panel palette"], ["Дизеринг","Dithering"], ["Просмотр","View"],
-  ["Загрузка в метку","Upload to tag"], ["Слот","Slot"], ["показать после загрузки","show after upload"], ["включить в слайдшоу","include in slideshow"],
-  ["Загрузить кадр в метку","Upload frame to tag"], ["Остановить","Stop"],
-  ["Текст на слайд","Text on slide"], ["Введите текст (можно несколько строк)","Enter text (multiline allowed)"],
+  ["Все устройства","All devices"], ["Установить приложение","Install app"], ["работает офлайн","works offline"],
+  ["Коснитесь метки телефоном (NFC) и нажмите «Подключиться»: Bluetooth открыт 3 мин после включения, 90 с после касания NFC и 30 с после отключения.","Tap your phone on the tag (NFC) and press Connect: BLE is open for 3 min after power-up, 90 s after an NFC tap, and 30 s after disconnect."],
+  ["Первый запуск","First start"],
+  ["1. Подключитесь к метке (если она спит, коснитесь её телефоном по NFC)","1. Connect to the tag (tap NFC if it is asleep)"],
+  ["2. Проверьте совместимость прошивки и страницы","2. Check firmware and page compatibility"],
+  ["3. Добавьте картинку в свободный слот (+)","3. Add an image to a free slot (+)"],
+  ["4. Покажите слайд на экране","4. Show a slide on the display"],
+  ["5. Настройте интервал и включите слайд-шоу","5. Set interval and enable slideshow"],
+  ["Скрыть подсказку","Hide guide"],
+  ["Слоты и слайды","Slots & slides"], ["Обновить","Refresh"], ["Следующий сейчас","Next now"], ["Выбрать слайды","Select slides"], ["Стереть все","Erase all"],
+  ["Выбрать все","Select all"], ["Снять","Clear"], ["Удалить выбранные","Forget selected"],
+  ["Десять слотов во внешней flash метки без сжатия. Миниатюры запоминаются в браузере (IndexedDB).","Ten uncompressed slots in external flash. Thumbnails are cached in IndexedDB."],
+  ["Свободные слоты","Free slots"], ["Редактор кадра","Frame editor"], ["Скрыть","Hide"],
+  ["Открыть картинку…","Open image…"], ["Вставить","Paste"], ["Текст","Text"], ["Пример","Example"],
+  ["Тестовые шаблоны","Test patterns"], ["Калибровка","Calibration"], ["Проверка","Check"], ["ТВ-таблица","TV chart"], ["Тест ориентации (F)","Orientation test (F)"],
+  ["Введите текст (можно несколько строк)","Enter text (multiline allowed)"],
   ["Шрифт","Font"], ["Без засечек","Sans-serif"], ["С засечками","Serif"], ["Моноширинный","Monospace"], ["Плакатный","Poster"],
   ["Начертание","Weight"], ["Жирный","Bold"], ["Обычный","Regular"], ["Размер","Size"], ["авто","auto"],
   ["Выравнивание","Align"], ["По центру","Center"], ["Слева","Left"], ["Справа","Right"],
   ["Цвет текста","Text color"], ["Цвет фона","Background color"], ["Поместить в предпросмотр","Put in preview"],
-  ["Обновить список","Refresh list"], ["Показать следующий сейчас","Show next now"], ["Стереть все слайды","Erase all slides"],
-  ["Десять слотов во внешней flash метки без сжатия. Картинки запоминаются в браузере (IndexedDB): по контрольной сумме видно совпадение с памятью метки.","Ten uncompressed slots in external flash. Thumbnails are cached in IndexedDB and matched by CRC."],
-  ["Слайдшоу и радио","Slideshow & radio"], ["Автосмена","Auto advance"], ["менять слайды сами","change slides automatically"],
+  ["нет картинки: перетащите файл, вставьте Ctrl+V или откройте","no image: drop a file, paste Ctrl+V, or open one"],
+  ["Предпросмотр 720 × 256 (как будет на экране).","Preview 720 × 256 (as shown on panel)."],
+  ["Перетащите картинку. Двумя пальцами или колёсиком масштаб, двойной тап сбрасывает вид.","Drop an image. Pinch or scroll to zoom, double tap to reset view."],
+  ["Скачать PNG","Download PNG"], ["Скачать кадр (.bin)","Download frame (.bin)"],
+  ["Слот","Slot"], ["показать после загрузки","show after upload"], ["включить в слайдшоу","include in slideshow"],
+  ["Загрузить кадр в метку","Upload frame to tag"], ["Остановить","Stop"],
+  ["Режим","Mode"], ["Сбросить","Reset"], ["Кадрирование","Framing"], ["Зеркало ↔","Mirror ↔"], ["Зеркало ↕","Mirror ↕"], ["Сбросить вид","Reset view"],
+  ["Тонкая настройка (цвет, палитра, дизеринг, шлейф)","Fine tuning (tone, palette, dithering, flex)"],
+  ["Тон и цвет","Tone & color"], ["Палитра панели","Panel palette"], ["Дизеринг","Dithering"], ["Просмотр и шлейф","View & flex"],
+  ["Слайд-шоу и настройки","Slideshow & settings"],
+  ["Подключитесь к метке, чтобы прочитать и изменить настройки.","Connect to the tag to read and edit settings."],
+  ["Автосмена","Auto advance"], ["менять слайды сами","change slides automatically"],
   ["Порядок","Order"], ["по кругу (1 → 2 → 3 …)","sequential (1 → 2 → 3 …)"], ["случайно","random"], ["Интервал","Interval"], ["мин","min"],
-  ["Температура вручную","Manual temp"], ["запасное значение, если не вклюён датчик панели","fallback when panel sensor is disabled"],
+  ["Температура вручную","Manual temp"], ["запасное значение, если не включён датчик панели","fallback when panel sensor is disabled"],
   ["Полная перерисовка","Full redraw"], ["смен","changes"], ["белый","white"], ["чёрный + белый","black + white"], ["полный цикл (~2 мин)","full cycle (~2 min)"],
-  ["Мощность Bluetooth","BLE TX power"], ["Режимы","Modes"],
-  ["глубокий сон EM2 (экономия батареи)","deep sleep EM2 (battery saver)"],
-  ["температуру для экрана брать с датчика панели","use panel's own temperature sensor"],
-  ["повернуть экран на 180° (метка в корпусе)","rotate screen 180°"],
+  ["Мощность Bluetooth","BLE TX power"],
+  ["Поворот 180°","Rotate 180°"], ["переворачивать всё на экране (метка в корпусе)","rotate entire display (tag in case)"],
+  ["Датчик экрана","Panel sensor"], ["брать температуру панели с её встроенного датчика","read temperature from panel built-in sensor"],
+  ["Глубокий сон EM2","Deep sleep EM2"], ["экономить батарею, когда окно Bluetooth закрыто","save battery when BLE window is closed"],
   ["NFC-касание","NFC tap"], ["касание телефоном листает слайд","phone tap advances slide"], ["Батарея","Battery"],
   ["Применить и сохранить в метке","Save settings to tag"], ["Прочитать из метки","Read from tag"],
+  ["Дополнительно (Экран, OTA, NFC, Железо, Журнал)","Advanced (Screen, OTA, NFC, Hardware, Log)"],
   ["Экран","Screen"], ["Управление","Control"], ["Следующий слайд","Next slide"], ["Заставка","Splash"], ["Перезагрузить метку","Reboot tag"],
   ["Заливка:","Fill:"], ["Чёрный","Black"], ["Белый","White"], ["Жёлтый","Yellow"], ["Красный","Red"],
   ["Очистка:","Clean:"], ["Чёрный + белый","Black + white"], ["Полный цикл (~2 мин)","Full cycle (~2 min)"],
   ["Обновление прошивки по воздуху (OTA)","Over-the-air firmware update (OTA)"],
   ["Выбрать прошивку (.bin)…","Choose firmware (.bin)…"], ["файл не выбран","no file selected"], ["Обновить прошивку по воздуху","Upload OTA firmware"],
-  ["Железо метки","Tag hardware"], ["Прочитать","Read"], ["уникальный ID виден только здесь; не публикуйте его","unique ID is shown locally only; do not publish"],
+  ["Для запуска OTA нужно коснуться метки телефоном (NFC) в течение последних 60 с.","Tap the phone on the tag (NFC) within the last 60 s before starting OTA."],
+  ["Железо метки","Tag hardware"], ["Прочитать","Read"], ["уникальный ID виден только здесь","unique ID is shown locally only"],
   ["нажмите «Прочитать»","press Read"],
-  ["Запись в NFC-метку","Write NFC tag"], ["Что записать:","Record type:"], ["ссылка","link"], ["текст","text"], ["Wi‑Fi (подключение к сети)","Wi-Fi network"],
+  ["Запись в NFC-метку","Write NFC tag"],
+  ["На время записи уберите телефон от метки дальше 30 см.","Move your phone at least 30 cm away during writing."],
+  ["Что записать:","Record type:"], ["ссылка","link"], ["текст","text"], ["Wi‑Fi (подключение к сети)","Wi-Fi network"],
+  ["Имя сети (SSID):","Network name (SSID):"], ["Пароль:","Password:"], ["показать пароль","show password"], ["Защита:","Security:"],
+  ["WPA2 (пароль)","WPA2 (password)"], ["WPA / WPA2 (password)","WPA / WPA2 (password)"], ["WPA / WPA2 (пароль)","WPA / WPA2 (password)"], ["открытая сеть","open network"],
+  ["Пароль записывается открытым текстом: любой, кто поднесёт телефон к метке, сможет его прочитать. Используйте только для гостевой сети (iPhone Wi‑Fi из NFC не читает).","Password is stored in plain text: anyone tapping the tag can read it. Use only for a guest network (iOS ignores NFC Wi-Fi)."],
   ["Записать в чип","Write to chip"], ["Диагностика, резервная копия и снятие блокировки","Diagnostics, backup & lock removal"],
   ["показывать серийные данные (не публиковать)","show serial bytes (do not publish)"],
   ["Прочитать чип","Read chip"], ["Выключить","Switch off"], ["Показать отчёт","Show report"],
-  ["Копия и блокировка","Backup & lock"], ["Сохранить копию чипа","Save chip backup"], ["Скачать копию (.bin)","Download backup (.bin)"],
+  ["Копия и блокировка","Backup & lock"],
+  ["Для снятия блокировки записи нужно коснуться метки телефоном (NFC) в течение последних 60 с.","Tap the phone on the tag (NFC) within the last 60 s before clearing the write lock."],
+  ["Сохранить копию чипа","Save chip backup"], ["Скачать копию (.bin)","Download backup (.bin)"],
   ["Вернуть запись из копии","Restore from backup"], ["Снять блокировку записи","Clear write lock"],
-  ["Очистить","Clear"], ["Скопировать","Copy"],
+  ["Журнал и интерфейс","Log & UI"], ["Показать «Первый запуск»","Show First Start"], ["Очистить","Clear"], ["Скопировать","Copy"],
 ]);
 
 let lang = 'ru';
@@ -408,6 +520,7 @@ function i18nNode(n) {
 }
 
 const W = 720, H = 256, FRAME = 46080, OTA_APP_ADDR = 0x06000, OTA_STAGE_ADDR = 0x22000, OTA_MAX = 114688;
+const PAGE_FW_MAJOR = 2, PAGE_FW_MINOR = 0;
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const hex = a => Array.from(a, x => x.toString(16).padStart(2, '0')).join(' ');
@@ -418,7 +531,14 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const logEl = $('log');
 function log(s) { const t = new Date().toLocaleTimeString(); logEl.textContent += t + '  ' + s + '\n'; logEl.scrollTop = logEl.scrollHeight; }
 let toastT = 0;
-function toast(s) { const e = $('toast'); e.textContent = s; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 3200); log(s); }
+function toast(s, isBad) {
+  const e = $('toast');
+  e.textContent = s;
+  e.className = 'show' + (isBad ? ' bad' : '');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { e.className = ''; }, 3500);
+  log(s);
+}
 const CT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = CT[(c ^ buf[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 const h8 = v => v.toString(16).padStart(8, '0');
@@ -454,20 +574,18 @@ const PRESETS = {
 const DEF = { fit: 'cover', bg: 0, zoom: 1, panX: 0, panY: 0, rot: 0, flipH: false, flipV: false, orient: 'left', bright: 0, contrast: 22, gamma: 1, sat: 230, sharp: 20, auto: true, pal: 'ideal', dist: 'lab', algo: 'fs', strength: 85, dgain: 100, serp: true, en: [true, true, true, true], cust: PALETTES.custom.c.map(c => c.slice()), simPanel: false, scale: 'fit', preset: 'vivid' };
 const P = Object.assign({}, DEF, lsGet('gs.params', {}));
 P.en = (P.en || DEF.en).slice(0, 4); P.cust = (P.cust || DEF.cust).map(c => c.slice());
-
 const CTRL = {
   'c-frame': [
     { k: 'fit', t: 'sel', l: 'Вписывание', o: { cover: 'Заполнить (обрезать лишнее)', contain: 'Вписать целиком (поля)', stretch: 'Растянуть' } },
     { k: 'bg', t: 'sel', l: 'Цвет полей', o: { 0: 'Чёрный', 1: 'Белый', 2: 'Жёлтый', 3: 'Красный' } },
-    { k: 'zoom', t: 'rng', l: 'Масштаб', min: 0.3, max: 6, step: 0.01, f: v => v.toFixed(2) + '×' },
-    { k: 'orient', t: 'sel', l: 'Шлейф (FPC)', o: { left: 'слева (как у заставки)', right: 'справа' } }
+    { k: 'zoom', t: 'rng', l: 'Масштаб', min: 0.3, max: 6, step: 0.01, fine: 0.1, f: v => v.toFixed(2) + '×' }
   ],
   'c-tone': [
-    { k: 'sat', t: 'rng', l: 'Насыщенность', min: 0, max: 400, step: 1, f: v => v + '%' },
-    { k: 'contrast', t: 'rng', l: 'Контраст', min: -100, max: 100, step: 1, f: v => (v > 0 ? '+' : '') + v },
-    { k: 'bright', t: 'rng', l: 'Яркость', min: -100, max: 100, step: 1, f: v => (v > 0 ? '+' : '') + v },
-    { k: 'gamma', t: 'rng', l: 'Гамма', min: 0.4, max: 2.5, step: 0.01, f: v => v.toFixed(2) },
-    { k: 'sharp', t: 'rng', l: 'Резкость', min: 0, max: 100, step: 1, f: v => v + '%' },
+    { k: 'sat', t: 'rng', l: 'Насыщенность', min: 0, max: 400, step: 1, fine: 10, f: v => v + '%' },
+    { k: 'contrast', t: 'rng', l: 'Контраст', min: -100, max: 100, step: 1, fine: 5, f: v => (v > 0 ? '+' : '') + v },
+    { k: 'bright', t: 'rng', l: 'Яркость', min: -100, max: 100, step: 1, fine: 5, f: v => (v > 0 ? '+' : '') + v },
+    { k: 'gamma', t: 'rng', l: 'Гамма', min: 0.4, max: 2.5, step: 0.01, fine: 0.05, f: v => v.toFixed(2) },
+    { k: 'sharp', t: 'rng', l: 'Резкость', min: 0, max: 100, step: 1, fine: 5, f: v => v + '%' },
     { k: 'auto', t: 'chk', l: 'Авто-уровни', txt: 'растянуть тона по гистограмме' }
   ],
   'c-pal': [
@@ -476,13 +594,14 @@ const CTRL = {
   ],
   'c-dith': [
     { k: 'algo', t: 'sel', l: 'Алгоритм', o: ALGOS },
-    { k: 'strength', t: 'rng', l: 'Сила', min: 0, max: 100, step: 1, f: v => v + '%' },
-    { k: 'dgain', t: 'rng', l: 'Растискивание', min: 0, max: 100, step: 1, f: v => v + '%' },
+    { k: 'strength', t: 'rng', l: 'Сила', min: 0, max: 100, step: 1, fine: 5, f: v => v + '%' },
+    { k: 'dgain', t: 'rng', l: 'Растискивание', min: 0, max: 100, step: 1, fine: 5, f: v => v + '%' },
     { k: 'serp', t: 'chk', l: 'Змейкой', txt: 'менять направление строк' }
   ],
   'c-view': [
     { k: 'simPanel', t: 'chk', l: 'Цвета панели', txt: 'показывать как на реальной панели' },
-    { k: 'scale', t: 'sel', l: 'Масштаб экрана', o: { fit: 'По ширине окна', one: '1 : 1' } }
+    { k: 'scale', t: 'sel', l: 'Масштаб экрана', o: { fit: 'По ширине окна', one: '1 : 1' } },
+    { k: 'orient', t: 'sel', l: 'Раскладка шлейфа', o: { left: 'обычная (по умолчанию)', right: 'инверсная (справа)' } }
   ]
 };
 const ctlEls = {};
@@ -493,12 +612,42 @@ function buildControls() {
       const d = document.createElement('div'); d.className = 'ctl' + (c.t === 'rng' ? '' : ' sel');
       const lab = document.createElement('span'); lab.textContent = TT(c.l); d.appendChild(lab);
       let el, out = null;
-      if (c.t === 'rng') { el = document.createElement('input'); el.type = 'range'; el.min = c.min; el.max = c.max; el.step = c.step; out = document.createElement('output'); }
-      else if (c.t === 'sel') { el = document.createElement('select'); for (const [v, t] of Object.entries(c.o)) { const o = document.createElement('option'); o.value = v; o.textContent = TT(t); el.appendChild(o); } }
-      else { const w = document.createElement('label'); el = document.createElement('input'); el.type = 'checkbox'; w.appendChild(el); w.appendChild(document.createTextNode(' ' + TT(c.txt))); d.appendChild(w); }
-      if (c.t !== 'chk') d.appendChild(el);
-      if (out) d.appendChild(out);
-      el.addEventListener('input', () => { let v = c.t === 'chk' ? el.checked : c.t === 'rng' ? +el.value : el.value; if (c.k === 'bg') v = +v; P[c.k] = v; if (out) out.textContent = c.f(v); if (c.k === 'pal') drawPalSw(); P.preset = ''; markPreset(); schedule(); saveParams(); });
+      const applyVal = v => {
+        if (c.k === 'bg') v = +v;
+        P[c.k] = v;
+        if (out) out.textContent = c.f(v);
+        if (c.k === 'pal') drawPalSw();
+        P.preset = ''; markPreset(); schedule(); saveParams();
+      };
+      if (c.t === 'rng') {
+        const w = document.createElement('div'); w.className = 'rng-wrap';
+        const bm = document.createElement('button'); bm.type = 'button'; bm.className = 'rng-step'; bm.textContent = '−';
+        const bp = document.createElement('button'); bp.type = 'button'; bp.className = 'rng-step'; bp.textContent = '+';
+        el = document.createElement('input'); el.type = 'range'; el.min = c.min; el.max = c.max; el.step = c.step;
+        out = document.createElement('output');
+        out.title = TT('Сбросить');
+        out.style.cursor = 'pointer';
+        out.ondblclick = () => { el.value = DEF[c.k]; applyVal(+DEF[c.k]); };
+        const stepBy = dir => {
+          const nv = clamp(Math.round((+el.value + dir * (c.fine || c.step)) * 100) / 100, c.min, c.max);
+          el.value = nv; applyVal(nv);
+        };
+        bm.onclick = () => stepBy(-1);
+        bp.onclick = () => stepBy(1);
+        w.append(bm, el, bp);
+        d.appendChild(w);
+        d.appendChild(out);
+      } else if (c.t === 'sel') {
+        el = document.createElement('select');
+        for (const [v, t] of Object.entries(c.o)) { const o = document.createElement('option'); o.value = v; o.textContent = TT(t); el.appendChild(o); }
+        d.appendChild(el);
+      } else {
+        const w = document.createElement('label'); w.className = 'chk-inline';
+        el = document.createElement('input'); el.type = 'checkbox';
+        w.append(el, document.createTextNode(TT(c.txt)));
+        d.appendChild(w);
+      }
+      el.addEventListener('input', () => applyVal(c.t === 'chk' ? el.checked : c.t === 'rng' ? +el.value : el.value));
       ctlEls[c.k] = { c, el, out }; root.appendChild(d);
     }
   }
@@ -513,7 +662,7 @@ function markPreset() {
 }
 function buildPresets() {
   const r = $('presets'); r.textContent = '';
-  for (const [k, p] of Object.entries(PRESETS)) { const b = document.createElement('button'); b.textContent = TT(p.label); b.dataset.k = k; b.onclick = () => { Object.assign(P, JSON.parse(JSON.stringify(p.v)), { preset: k }); writeCtls(); schedule(); saveParams(); }; r.appendChild(b); }
+  for (const [k, p] of Object.entries(PRESETS)) { const b = document.createElement('button'); b.className = 'sm'; b.textContent = TT(p.label); b.dataset.k = k; b.onclick = () => { Object.assign(P, JSON.parse(JSON.stringify(p.v)), { preset: k }); writeCtls(); schedule(); saveParams(); }; r.appendChild(b); }
 }
 function curPalette() { return P.pal === 'custom' ? P.cust : PALETTES[P.pal].c; }
 function drawPalSw() {
@@ -522,7 +671,7 @@ function drawPalSw() {
   for (let i = 0; i < 4; i++) {
     const w = document.createElement('label'); w.className = 'sub';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = P.en[i]; cb.title = TT('использовать цвет');
-    cb.onchange = () => { P.en[i] = cb.checked; if (P.en.filter(Boolean).length < 2) { P.en[i] = true; cb.checked = true; toast(TT('Нужно оставить хотя бы два цвета')); } P.preset = ''; markPreset(); schedule(); saveParams(); };
+    cb.onchange = () => { P.en[i] = cb.checked; if (P.en.filter(Boolean).length < 2) { P.en[i] = true; cb.checked = true; toast(TT('Нужно оставить хотя бы два цвета'), true); } P.preset = ''; markPreset(); schedule(); saveParams(); };
     const col = document.createElement('input'); col.type = 'color'; col.value = '#' + pal[i].map(x => x.toString(16).padStart(2, '0')).join('');
     col.onchange = () => { P.cust = P.pal === 'custom' ? P.cust : pal.map(c => c.slice()); P.pal = 'custom'; P.cust[i] = [1, 3, 5].map(o => parseInt(col.value.substr(o, 2), 16)); ctlEls.pal.el.value = 'custom'; P.preset = ''; markPreset(); drawPalSw(); schedule(); saveParams(); };
     w.append(cb, col, document.createTextNode(names[i])); r.appendChild(w);
@@ -535,18 +684,29 @@ const pv = $('pv'), pctx = pv.getContext('2d', { willReadFrequently: true });
 const base = document.createElement('canvas'); base.width = W; base.height = H; const bctx = base.getContext('2d', { willReadFrequently: true });
 let src = null, srcName = '', lastIdx = null, lastFrame = null, convBusy = false, convAgain = false, exactOnce = false;
 
+function openConv(slot) {
+  if (slot) { $('upSlot').value = String(slot); lsSet('gs.slot', +slot); }
+  const s = +$('upSlot').value;
+  $('convTitle').textContent = TT('Редактор кадра · слот ') + s;
+  $('convCard').hidden = false;
+  $('bConvClose').hidden = false;
+}
+$('bConvClose').onclick = () => { $('convCard').hidden = true; };
+
 function setSource(img, name, asExact) {
   src = img; srcName = name || TT('картинка'); exactOnce = !!asExact;
   P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false;
   ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×';
   $('srcName').textContent = srcName + ' · ' + (img.width || img.naturalWidth) + '×' + (img.height || img.naturalHeight);
   $('pvhint').style.display = 'none';
+  $('pvwrap').classList.add('has-src');
+  openConv();
   schedule();
 }
 async function loadFile(f) {
   if (!f) return;
   try { const bmp = await createImageBitmap(f); setSource(bmp, f.name); log(TT('загружена картинка ') + f.name + ' (' + bmp.width + '×' + bmp.height + ')'); }
-  catch (e) { toast(TT('Не удалось открыть картинку: ') + e.message); }
+  catch (e) { toast(TT('Не удалось открыть картинку: ') + e.message, true); }
 }
 function renderBase() {
   const bgc = PALETTES.ideal.c[P.bg];
@@ -782,6 +942,17 @@ function tvIdx() {
   for (const [x, y] of [[2, 2], [W - 16, 2], [2, H - 16], [W - 16, H - 16]]) rect(x, y, 14, 14, 3);
   return idx;
 }
+function orientTestCanvas() {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = '#000'; c.lineWidth = 6; c.strokeRect(10, 10, W - 20, H - 20);
+  c.fillStyle = '#e53935'; c.fillRect(26, 26, 150, 28); c.fillRect(26, 26, 30, 204); c.fillRect(26, 110, 110, 28);
+  c.fillStyle = '#000'; c.beginPath(); c.moveTo(310, 34); c.lineTo(350, 84); c.lineTo(324, 84); c.lineTo(324, 210); c.lineTo(296, 210); c.lineTo(296, 84); c.lineTo(270, 84); c.closePath(); c.fill();
+  c.font = 'bold 54px sans-serif'; c.textBaseline = 'middle'; c.fillText('UP', 380, 96);
+  c.fillStyle = '#fdd835'; c.fillRect(380, 146, 290, 64);
+  c.fillStyle = '#000'; c.font = 'bold 34px sans-serif'; c.fillText('GECKO SLIDE', 398, 178);
+  return cv;
+}
 function textCanvas() {
   const I = PALETTES.ideal.c, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const g = mk.getContext('2d', { willReadFrequently: true });
@@ -808,17 +979,55 @@ function textCanvas() {
   for (let i = 0; i < W * H; i++) { const c = md[i * 4] < 128 ? fg : bg; out.data[i * 4] = c[0]; out.data[i * 4 + 1] = c[1]; out.data[i * 4 + 2] = c[2]; out.data[i * 4 + 3] = 255; }
   c2.putImageData(out, 0, 0); return cv;
 }
+$('bTextToggle').onclick = () => { $('textBox').hidden = !$('textBox').hidden; if (!$('textBox').hidden) $('txtIn').focus(); };
 $('txtSize').oninput = () => { $('txtSizeOut').textContent = +$('txtSize').value ? $('txtSize').value + ' px' : TT('авто'); };
-$('bText').onclick = async () => { if (!$('txtIn').value.trim()) { toast(TT('Введите текст')); return; } setSource(await createImageBitmap(textCanvas()), TT('текст'), true); };
+$('bText').onclick = async () => { if (!$('txtIn').value.trim()) { toast(TT('Введите текст'), true); return; } setSource(await createImageBitmap(textCanvas()), TT('текст'), true); };
 $('bCalib').onclick = async () => setSource(await createImageBitmap(calibCanvas()), TT('калибровка'), true);
 $('bCalib2').onclick = async () => setSource(await createImageBitmap(calib2Canvas()), TT('проверка растискивания'), true);
 $('bTv').onclick = async () => setSource(await createImageBitmap(idxToCanvas(tvIdx(), PALETTES.ideal.c)), TT('ТВ-таблица'), true);
+$('bOrientTest').onclick = $('bCfgOrientTest').onclick = async () => {
+  setSource(await createImageBitmap(orientTestCanvas()), TT('тест ориентации'), true);
+  $('convCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 
 (() => {
-  let drag = null;
-  pv.addEventListener('pointerdown', e => { if (!src) return; drag = { x: e.clientX, y: e.clientY, px: P.panX, py: P.panY }; pv.setPointerCapture(e.pointerId); pv.style.cursor = 'grabbing'; });
-  pv.addEventListener('pointermove', e => { if (!drag) return; const k = W / pv.getBoundingClientRect().width; P.panX = drag.px + (e.clientX - drag.x) * k; P.panY = drag.py + (e.clientY - drag.y) * k; schedule(); });
-  const end = () => { if (drag) { drag = null; pv.style.cursor = 'grab'; saveParams(); } };
+  const pts = new Map();
+  let drag = null, pinch = null, lastTap = 0;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const resetView = () => { P.zoom = 1; P.panX = 0; P.panY = 0; ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×'; schedule(); saveParams(); };
+  pv.addEventListener('pointerdown', e => {
+    if (!src) return;
+    pv.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) {
+      const now = performance.now();
+      if (now - lastTap < 300) { resetView(); lastTap = 0; return; }
+      lastTap = now;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, px: P.panX, py: P.panY };
+      pv.style.cursor = 'grabbing';
+    } else if (pts.size === 2) {
+      drag = null;
+      pinch = { d0: dist(), z0: P.zoom };
+    }
+  });
+  pv.addEventListener('pointermove', e => {
+    if (!src || !pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size >= 2 && pinch.d0 > 0) {
+      P.zoom = clamp(pinch.z0 * (dist() / pinch.d0), 0.3, 6);
+      ctlEls.zoom.el.value = P.zoom; ctlEls.zoom.out.textContent = P.zoom.toFixed(2) + '×';
+      schedule();
+    } else if (drag && drag.id === e.pointerId && pts.size === 1) {
+      const k = W / pv.getBoundingClientRect().width;
+      P.panX = drag.px + (e.clientX - drag.x) * k; P.panY = drag.py + (e.clientY - drag.y) * k;
+      schedule();
+    }
+  });
+  const end = e => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (drag && drag.id === e.pointerId) { drag = null; pv.style.cursor = 'grab'; saveParams(); }
+  };
   pv.addEventListener('pointerup', end); pv.addEventListener('pointercancel', end);
   pv.addEventListener('wheel', e => { if (!src) return; e.preventDefault(); P.zoom = clamp(P.zoom * (e.deltaY < 0 ? 1.06 : 1 / 1.06), 0.3, 6); ctlEls.zoom.el.value = P.zoom; ctlEls.zoom.out.textContent = P.zoom.toFixed(2) + '×'; schedule(); }, { passive: false });
   const wrap = $('pvwrap');
@@ -830,7 +1039,7 @@ $('bTv').onclick = async () => setSource(await createImageBitmap(idxToCanvas(tvI
 $('bOpen').onclick = () => $('file').click();
 $('file').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
 $('bPaste').onclick = async () => {
-  try { const items = await navigator.clipboard.read(); for (const it of items) { const t = it.types.find(x => x.startsWith('image/')); if (t) { loadFile(await it.getType(t)); return; } } toast(TT('В буфере нет картинки')); }
+  try { const items = await navigator.clipboard.read(); for (const it of items) { const t = it.types.find(x => x.startsWith('image/')); if (t) { loadFile(await it.getType(t)); return; } } toast(TT('В буфере нет картинки'), true); }
   catch (e) { toast(TT('Нажмите Ctrl+V на странице')); }
 };
 $('bDemo').onclick = async () => setSource(await createImageBitmap(demoImage()), TT('пример'));
@@ -838,275 +1047,485 @@ $('bRotL').onclick = () => { P.rot = (P.rot + 270) % 360; schedule(); };
 $('bRotR').onclick = () => { P.rot = (P.rot + 90) % 360; schedule(); };
 $('bFlipH').onclick = () => { P.flipH = !P.flipH; schedule(); };
 $('bFlipV').onclick = () => { P.flipV = !P.flipV; schedule(); };
-$('bView').onclick = () => { P.zoom = 1; P.panX = 0; P.panY = 0; ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×'; schedule(); };
+$('bView').onclick = () => { P.zoom = 1; P.panX = 0; P.panY = 0; ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×'; schedule(); saveParams(); };
 $('bPng').onclick = () => pv.toBlob(b => download(b, 'gecko-slide.png'));
 $('bBin').onclick = () => { if (lastFrame) download(new Blob([lastFrame]), 'slide-frame-' + h8(crc32(lastFrame)) + '.bin'); };
-/* ===== БИБЛИОТЕКА (IndexedDB) ===== */
-const LIB = {
-  db: null, mem: new Map(),
-  async open() {
-    try { this.db = await new Promise((res, rej) => { const r = indexedDB.open('gecko-slide', 1); r.onupgradeneeded = () => r.result.createObjectStore('slots', { keyPath: 'slot' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-    catch (e) { this.db = null; }
-    for (let s = 1; s <= 10; s++) { const r = await this.get(s); if (r) this.mem.set(s, r); }
-  },
-  tx(mode, fn) { return new Promise((res, rej) => { const t = this.db.transaction('slots', mode), r = fn(t.objectStore('slots')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); },
-  async get(s) { if (!this.db) return this.mem.get(s) || null; try { return (await this.tx('readonly', st => st.get(s))) || null; } catch (e) { return null; } },
-  async put(rec) { this.mem.set(rec.slot, rec); if (this.db) try { await this.tx('readwrite', st => st.put(rec)); } catch (e) {} },
-  async del(s) { this.mem.delete(s); if (this.db) try { await this.tx('readwrite', st => st.delete(s)); } catch (e) {} }
+const CTRL = {
+  'c-frame': [
+    { k: 'fit', t: 'sel', l: 'Вписывание', o: { cover: 'Заполнить (обрезать лишнее)', contain: 'Вписать целиком (поля)', stretch: 'Растянуть' } },
+    { k: 'bg', t: 'sel', l: 'Цвет полей', o: { 0: 'Чёрный', 1: 'Белый', 2: 'Жёлтый', 3: 'Красный' } },
+    { k: 'zoom', t: 'rng', l: 'Масштаб', min: 0.3, max: 6, step: 0.01, fine: 0.1, f: v => v.toFixed(2) + '×' }
+  ],
+  'c-tone': [
+    { k: 'sat', t: 'rng', l: 'Насыщенность', min: 0, max: 400, step: 1, fine: 10, f: v => v + '%' },
+    { k: 'contrast', t: 'rng', l: 'Контраст', min: -100, max: 100, step: 1, fine: 5, f: v => (v > 0 ? '+' : '') + v },
+    { k: 'bright', t: 'rng', l: 'Яркость', min: -100, max: 100, step: 1, fine: 5, f: v => (v > 0 ? '+' : '') + v },
+    { k: 'gamma', t: 'rng', l: 'Гамма', min: 0.4, max: 2.5, step: 0.01, fine: 0.05, f: v => v.toFixed(2) },
+    { k: 'sharp', t: 'rng', l: 'Резкость', min: 0, max: 100, step: 1, fine: 5, f: v => v + '%' },
+    { k: 'auto', t: 'chk', l: 'Авто-уровни', txt: 'растянуть тона по гистограмме' }
+  ],
+  'c-pal': [
+    { k: 'pal', t: 'sel', l: 'Палитра', o: Object.fromEntries(Object.entries(PALETTES).map(([k, v]) => [k, v.name])) },
+    { k: 'dist', t: 'sel', l: 'Выбор цвета', o: { lab: 'Лаб (как видит глаз)', rgb: 'RGB в линейном свете' } }
+  ],
+  'c-dith': [
+    { k: 'algo', t: 'sel', l: 'Алгоритм', o: ALGOS },
+    { k: 'strength', t: 'rng', l: 'Сила', min: 0, max: 100, step: 1, fine: 5, f: v => v + '%' },
+    { k: 'dgain', t: 'rng', l: 'Растискивание', min: 0, max: 100, step: 1, fine: 5, f: v => v + '%' },
+    { k: 'serp', t: 'chk', l: 'Змейкой', txt: 'менять направление строк' }
+  ],
+  'c-view': [
+    { k: 'simPanel', t: 'chk', l: 'Цвета панели', txt: 'показывать как на реальной панели' },
+    { k: 'scale', t: 'sel', l: 'Масштаб экрана', o: { fit: 'По ширине окна', one: '1 : 1' } },
+    { k: 'orient', t: 'sel', l: 'Раскладка шлейфа', o: { left: 'обычная (по умолчанию)', right: 'инверсная (справа)' } }
+  ]
 };
-
-/* ===== BLUETOOTH ===== */
-const SVC = '53455300-0300-4f45-5000-534c49444500', RXC = '53455301-0300-4f45-5000-534c49444500', TXC = '53455302-0300-4f45-5000-534c49444500';
-let dev = null, rx = null, tx = null, queue = [], waiter = null, stopFlag = false, busy = false;
-const tag = { slots: new Array(11).fill(null), cfg: null, st: null, hw: {}, statusAt: 0 };
-const connected = () => !!(dev && dev.gatt && dev.gatt.connected);
-
-function onNotify(e) {
-  const v = e.target.value, a = new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
-  queue.push(a); if (queue.length > 300) queue.shift();
-  if (waiter) { const w = waiter; waiter = null; w(); }
-  try { handle(a); } catch (er) { log('parse err ' + hex(a) + ': ' + er.message); }
-}
-function wait(ms) { return new Promise(res => { const t = setTimeout(() => { waiter = null; res(false); }, ms); waiter = () => { clearTimeout(t); res(true); }; }); }
-async function expect(pred, ms) {
-  const t0 = performance.now();
-  for (;;) { while (queue.length) { const a = queue.shift(); if (pred(a)) return a; } if (!connected()) return null; const left = ms - (performance.now() - t0); if (left <= 0) return null; await wait(left); }
-}
-async function send(arr, resp) { const v = new Uint8Array(arr); if (resp) await rx.writeValueWithResponse(v); else await rx.writeValueWithoutResponse(v); }
-async function sendRetry(arr, resp) {
-  for (let i = 0; i < 5; i++) { if (!connected()) throw new Error('disconnected'); try { await send(arr, resp); return; } catch (e) { await sleep(20 * (i + 1)); } }
-  if (!connected()) throw new Error('disconnected');
-  await send(arr, resp);
-}
-const cmd = (arr, what) => sendRetry(arr, true).catch(e => { log((what || 'cmd') + ': ' + e.message); toast(TT('ошибка подключения: ') + e.message); });
-
-const PN_STATE = ['не запускалось', 'идёт обновление', 'готово', 'ошибка'];
-const PN_ERR = { 0: 'нет', 1: 'BUSY error', 2: 'ID != 0x0D04', 3: 'OTP timeout', 4: 'OTP end', 5: 'OTP mark', 6: 'reset 2', 7: 'init', 8: 'DC/DC on', 9: 'refresh', 10: 'DC/DC off', 11: 'flash busy' };
-const PN_SRC = ['—', 'заставка', 'слот', 'заливка'];
-const RES_TXT = ['запущено (около 30 с)', 'экран ещё обновляется', 'в слоте нет кадра 720×256', 'flash занята', 'опасная команда заблокирована: приложите телефон к метке (NFC) и повторите в течение 60 с'];
-const STEP_PCT = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 25, 28, 55, 78, 80, 82, 84, 86, 90, 95, 100, 100];
-const STEP_TXT = s => s === 0 ? TT('ожидание') : s <= 8 ? TT('включение и сброс панели') : s === 9 ? TT('идентификатор панели') : s <= 13 ? TT('чтение OTP') : s <= 15 ? TT('инициализация') : s === 16 ? TT('передача изображения') : s === 17 ? TT('включение DC/DC') : s === 18 ? TT('смена изображения (≈ 19 с)') : s <= 24 ? TT('остановка DC/DC') : s === 26 ? TT('выключение') : TT('готово');
-
-function handle(a) {
-  switch (a[0]) {
-    case 0xB0:
-      tag.st = { pst: a[1], perr: a[2], src: a[3], shown: a[4], step: a[5], nextS: u32(a, 6), upS: u32(a, 10), count: u16(a, 14), crcBad: a[16], auto: !!(a[17] & 1), flashIdle: !!(a[17] & 2), scanning: !!(a[17] & 4) };
-      tag.statusAt = performance.now(); renderTag(); renderSlideInfo(); break;
-    case 0xB1: {
-      const s = a[1]; if (s < 1 || s > 10) break;
-      tag.slots[s] = { valid: !!(a[2] & 1), show: !!(a[2] & 2), inList: !!(a[2] & 4), cur: !!(a[2] & 8), total: u32(a, 3), crc: u32(a, 7) };
-      renderSlots(); renderHwLine(); break; }
-    case 0xB3:
-      if (a[2] === 4) { nfcPending = false; NFC.bkBusy = false; NFC.op = null; nfcButtons(); toast(TT(RES_TXT[4])); break; }
-      if (a[1] === 0x3F && a[2] !== 0 && nfcPending) { nfcPending = false; const wasOp = !!NFC.op; NFC.bkBusy = false; NFC.op = null; nfcButtons(); $(wasOp || NFC.bk.length ? 'nfcOut2' : 'nfcOut').textContent = 'NFC error ' + a[2]; break; }
-      if (!busy) toast(({ 0x32: TT('Показ слота: '), 0x33: TT('Следующий слайд: '), 0x38: TT('Заливка: '), 0x39: TT('Заставка: '), 0x3F: TT('NFC-чип: ') }[a[1]] || TT('Команда: ')) + (TT(RES_TXT[a[2]]) || a[2]));
-      setTimeout(() => { if (!busy) cmd([0x30]); }, 400); break;
-    case 0xB4:
-      tag.cfg = { en: !!a[2], mode: a[3], interval: u16(a, 4), mask: a[6] | (a.length > 13 ? a[13] << 8 : 0), clean: a.length > 14 ? a[14] : undefined, cleanMode: a.length > 15 ? a[15] : undefined, temp: (a[7] << 24) >> 24, tx: (a[8] << 24) >> 24, txAct: ((a[9] | a[10] << 8) << 16) >> 16, nfc: a.length > 11 ? !!a[11] : undefined, taps: a.length > 12 ? a[12] : 0, flags: a.length > 16 ? a[16] : undefined };
-      fillCfg(); renderSlots(); renderSlideInfo(); break;
-    case 0xC0: tag.batt = { level: a[1], mv: a[2] | a[3] << 8, low: a[4], crit: a[5], age: a[6] | a[7] << 8, chipT: a.length >= 11 ? ((a[8] | a[9] << 8) << 16 >> 16) : undefined, tUsed: a.length >= 11 ? (a[10] << 24 >> 24) : undefined }; renderBatt(); break;
-    case 0xB5: toast(TT('Метка перезагружается; подключитесь заново через несколько секунд')); break;
-    case 0xB6: tag.hw[a[1]] = a; renderHw(); break;
-    case 0xB7:
-      if (a[1] === 3) toast(TT('Ошибка обновления экрана: ') + (PN_ERR[a[2]] || a[2]));
-      else toast(TT('Экран обновлён'));
-      if (!busy) cmd([0x30]); break;
-    case 0xBC: nfcPart(a); break;
-    case 0xBD: nfcStatus(a); break;
-    case 0xBF: nfcBkPart(a); break;
-    case 0xA5:
-      toast(a[1] === 0 ? TT('все слайды стёрты') : 'error ' + a[1]);
-      for (let i = 1; i <= 10; i++) if (a[1] === 0 || i <= a[2]) tag.slots[i] = { valid: false, show: false, inList: false, cur: false, total: 0, crc: 0 };
-      renderSlots(); setTimeout(() => { if (!busy) cmd([0x31]); }, 400); break;
-    case 0xA4:
-      log('slot ' + a[1] + ' verify: status=' + a[2] + ' crc=' + h8(u32(a, 7)));
-      if (!busy) cmd([0x31]); break;
+const ctlEls = {};
+function buildControls() {
+  for (const [box, list] of Object.entries(CTRL)) {
+    const root = $(box); root.textContent = '';
+    for (const c of list) {
+      const d = document.createElement('div'); d.className = 'ctl' + (c.t === 'rng' ? '' : ' sel');
+      const lab = document.createElement('span'); lab.textContent = TT(c.l); d.appendChild(lab);
+      let el, out = null;
+      const applyVal = v => {
+        if (c.k === 'bg') v = +v;
+        P[c.k] = v;
+        if (out) out.textContent = c.f(v);
+        if (c.k === 'pal') drawPalSw();
+        P.preset = ''; markPreset(); schedule(); saveParams();
+      };
+      if (c.t === 'rng') {
+        const w = document.createElement('div'); w.className = 'rng-wrap';
+        const bm = document.createElement('button'); bm.type = 'button'; bm.className = 'rng-step'; bm.textContent = '−';
+        const bp = document.createElement('button'); bp.type = 'button'; bp.className = 'rng-step'; bp.textContent = '+';
+        el = document.createElement('input'); el.type = 'range'; el.min = c.min; el.max = c.max; el.step = c.step;
+        out = document.createElement('output');
+        out.title = TT('Сбросить');
+        out.style.cursor = 'pointer';
+        out.ondblclick = () => { el.value = DEF[c.k]; applyVal(+DEF[c.k]); };
+        const stepBy = dir => {
+          const nv = clamp(Math.round((+el.value + dir * (c.fine || c.step)) * 100) / 100, c.min, c.max);
+          el.value = nv; applyVal(nv);
+        };
+        bm.onclick = () => stepBy(-1);
+        bp.onclick = () => stepBy(1);
+        w.append(bm, el, bp);
+        d.appendChild(w);
+        d.appendChild(out);
+      } else if (c.t === 'sel') {
+        el = document.createElement('select');
+        for (const [v, t] of Object.entries(c.o)) { const o = document.createElement('option'); o.value = v; o.textContent = TT(t); el.appendChild(o); }
+        d.appendChild(el);
+      } else {
+        const w = document.createElement('label'); w.className = 'chk-inline';
+        el = document.createElement('input'); el.type = 'checkbox';
+        w.append(el, document.createTextNode(TT(c.txt)));
+        d.appendChild(w);
+      }
+      el.addEventListener('input', () => applyVal(c.t === 'chk' ? el.checked : c.t === 'rng' ? +el.value : el.value));
+      ctlEls[c.k] = { c, el, out }; root.appendChild(d);
+    }
   }
 }
-
-async function openGatt(d) {
-  dev = d;
-  if (!dev._listened) { dev.addEventListener('gattserverdisconnected', onDisc); dev._listened = true; }
-  const srv = await dev.gatt.connect(), svc = await srv.getPrimaryService(SVC);
-  rx = await svc.getCharacteristic(RXC); tx = await svc.getCharacteristic(TXC);
-  tx.removeEventListener('characteristicvaluechanged', onNotify);
-  tx.addEventListener('characteristicvaluechanged', onNotify);
-  await tx.startNotifications();
-  setConn(true); log(TT('готово'));
-  await sleep(150); await cmd([0x35]); await sleep(150); await cmd([0x31]); await sleep(150); await cmd([0x30]);
+function writeCtls() {
+  for (const { c, el, out } of Object.values(ctlEls)) { const v = P[c.k]; if (c.t === 'chk') el.checked = !!v; else el.value = String(v); if (out) out.textContent = c.f(+v); }
+  drawPalSw(); markPreset();
 }
-async function connect(all) {
-  if (!navigator.bluetooth) return;
+function markPreset() {
+  for (const b of $('presets').children) b.classList.toggle('p', b.dataset.k === P.preset);
+  $('presetNote').textContent = P.preset && PRESETS[P.preset] ? TT(PRESETS[P.preset].note) : TT('Настройки изменены вручную.');
+}
+function buildPresets() {
+  const r = $('presets'); r.textContent = '';
+  for (const [k, p] of Object.entries(PRESETS)) { const b = document.createElement('button'); b.className = 'sm'; b.textContent = TT(p.label); b.dataset.k = k; b.onclick = () => { Object.assign(P, JSON.parse(JSON.stringify(p.v)), { preset: k }); writeCtls(); schedule(); saveParams(); }; r.appendChild(b); }
+}
+function curPalette() { return P.pal === 'custom' ? P.cust : PALETTES[P.pal].c; }
+function drawPalSw() {
+  const r = $('palsw'); r.textContent = '';
+  const names = [TT('Чёрный'), TT('Белый'), TT('Жёлтый'), TT('Красный')], pal = curPalette();
+  for (let i = 0; i < 4; i++) {
+    const w = document.createElement('label'); w.className = 'sub';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = P.en[i]; cb.title = TT('использовать цвет');
+    cb.onchange = () => { P.en[i] = cb.checked; if (P.en.filter(Boolean).length < 2) { P.en[i] = true; cb.checked = true; toast(TT('Нужно оставить хотя бы два цвета'), true); } P.preset = ''; markPreset(); schedule(); saveParams(); };
+    const col = document.createElement('input'); col.type = 'color'; col.value = '#' + pal[i].map(x => x.toString(16).padStart(2, '0')).join('');
+    col.onchange = () => { P.cust = P.pal === 'custom' ? P.cust : pal.map(c => c.slice()); P.pal = 'custom'; P.cust[i] = [1, 3, 5].map(o => parseInt(col.value.substr(o, 2), 16)); ctlEls.pal.el.value = 'custom'; P.preset = ''; markPreset(); drawPalSw(); schedule(); saveParams(); };
+    w.append(cb, col, document.createTextNode(names[i])); r.appendChild(w);
+  }
+}
+function saveParams() { lsSet('gs.params', Object.assign({}, P)); }
+$('bResetParams').onclick = () => { Object.assign(P, JSON.parse(JSON.stringify(DEF))); writeCtls(); schedule(); saveParams(); toast(TT('Параметры сброшены')); };
+
+const pv = $('pv'), pctx = pv.getContext('2d', { willReadFrequently: true });
+const base = document.createElement('canvas'); base.width = W; base.height = H; const bctx = base.getContext('2d', { willReadFrequently: true });
+let src = null, srcName = '', lastIdx = null, lastFrame = null, convBusy = false, convAgain = false, exactOnce = false;
+
+function openConv(slot) {
+  if (slot) { $('upSlot').value = String(slot); lsSet('gs.slot', +slot); }
+  const s = +$('upSlot').value;
+  $('convTitle').textContent = TT('Редактор кадра · слот ') + s;
+  $('convCard').hidden = false;
+  $('bConvClose').hidden = false;
+}
+$('bConvClose').onclick = () => { $('convCard').hidden = true; };
+
+function setSource(img, name, asExact) {
+  src = img; srcName = name || TT('картинка'); exactOnce = !!asExact;
+  P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false;
+  ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×';
+  $('srcName').textContent = srcName + ' · ' + (img.width || img.naturalWidth) + '×' + (img.height || img.naturalHeight);
+  $('pvhint').style.display = 'none';
+  $('pvwrap').classList.add('has-src');
+  openConv();
+  schedule();
+}
+async function loadFile(f) {
+  if (!f) return;
+  try { const bmp = await createImageBitmap(f); setSource(bmp, f.name); log(TT('загружена картинка ') + f.name + ' (' + bmp.width + '×' + bmp.height + ')'); }
+  catch (e) { toast(TT('Не удалось открыть картинку: ') + e.message, true); }
+}
+function renderBase() {
+  const bgc = PALETTES.ideal.c[P.bg];
+  bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.fillStyle = 'rgb(' + bgc.join(',') + ')'; bctx.fillRect(0, 0, W, H);
+  if (!src) return;
+  const iw = src.width || src.naturalWidth, ih = src.height || src.naturalHeight, sw = P.rot % 180 ? ih : iw, sh = P.rot % 180 ? iw : ih;
+  let sx, sy;
+  if (P.fit === 'stretch') { sx = W / sw * P.zoom; sy = H / sh * P.zoom; }
+  else { const s = (P.fit === 'cover' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh)) * P.zoom; sx = sy = s; }
+  bctx.imageSmoothingEnabled = !exactOnce; bctx.imageSmoothingQuality = 'high';
+  bctx.translate(W / 2 + P.panX, H / 2 + P.panY); bctx.scale(sx, sy); bctx.rotate(P.rot * Math.PI / 180); bctx.scale(P.flipH ? -1 : 1, P.flipV ? -1 : 1);
+  bctx.drawImage(src, -iw / 2, -ih / 2);
+  bctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+function tone(data) {
+  const N = W * H, out = new Float32Array(N * 3);
+  if (exactOnce) { for (let i = 0; i < N; i++) { out[i * 3] = data[i * 4]; out[i * 3 + 1] = data[i * 4 + 1]; out[i * 3 + 2] = data[i * 4 + 2]; } return out; }
+  let lo = 0, hi = 255;
+  if (P.auto) {
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < N; i++) hist[(0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2]) | 0]++;
+    let acc = 0; const a = N * 0.005, b = N * 0.995;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= a) { lo = v; break; } }
+    acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= b) { hi = v; break; } }
+    if (hi - lo < 24) { lo = 0; hi = 255; }
+  }
+  const ls = 255 / (hi - lo), cf = (259 * (P.contrast + 255)) / (255 * (259 - P.contrast)), bo = P.bright * 2.55, ig = 1 / P.gamma, sat = P.sat / 100;
+  const gl = new Float32Array(256); for (let i = 0; i < 256; i++) gl[i] = 255 * Math.pow(i / 255, ig);
+  for (let i = 0; i < N; i++) {
+    let r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    if (P.auto) { r = (r - lo) * ls; g = (g - lo) * ls; b = (b - lo) * ls; }
+    r = gl[clamp((cf * (r + bo - 128) + 128) | 0, 0, 255)];
+    g = gl[clamp((cf * (g + bo - 128) + 128) | 0, 0, 255)];
+    b = gl[clamp((cf * (b + bo - 128) + 128) | 0, 0, 255)];
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    out[i * 3] = clamp(y + (r - y) * sat, 0, 255); out[i * 3 + 1] = clamp(y + (g - y) * sat, 0, 255); out[i * 3 + 2] = clamp(y + (b - y) * sat, 0, 255);
+  }
+  if (P.sharp > 0) {
+    const amt = P.sharp / 100 * 1.4, tmp = new Float32Array(N * 3), cp = new Float32Array(out);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+      const xm = x > 0 ? x - 1 : x, xp = x < W - 1 ? x + 1 : x; tmp[(y * W + x) * 3 + c] = (cp[(y * W + xm) * 3 + c] + cp[(y * W + x) * 3 + c] + cp[(y * W + xp) * 3 + c]) / 3;
+    }
+    for (let y = 0; y < H; y++) { const ym = y > 0 ? y - 1 : y, yp = y < H - 1 ? y + 1 : y; for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+      const bl = (tmp[(ym * W + x) * 3 + c] + tmp[(y * W + x) * 3 + c] + tmp[(yp * W + x) * 3 + c]) / 3, o = (y * W + x) * 3 + c;
+      out[o] = clamp(cp[o] + amt * (cp[o] - bl), 0, 255);
+    } }
+  }
+  return out;
+}
+const LIN = (() => { const t = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const v = i / 1023; t[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); } return t; })();
+const lin8 = v => LIN[(v * (1023 / 255) + 0.5) | 0];
+const fcb = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+function lab(r, g, b, o) {
+  const fx = fcb((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), fy = fcb(0.2126 * r + 0.7152 * g + 0.0722 * b), fz = fcb((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  o[0] = 116 * fy - 16; o[1] = 500 * (fx - fy); o[2] = 200 * (fy - fz);
+}
+const DG_F = [0, 0.035, 0.103, 0.188, 0.309, 0.510, 0.703, 0.849, 1];
+function dgInv(t) { if (t <= 0) return 0; for (let i = 0; i < 8; i++) if (t <= DG_F[i + 1]) return (i + (t - DG_F[i]) / (DG_F[i + 1] - DG_F[i])) / 8; return 1; }
+function dotgain(adj, s) {
+  if (!s) return adj;
+  const k = s / 100, N = W * H, out = new Float32Array(adj.length), ienc = v => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+  for (let i = 0; i < N; i++) {
+    const r = lin8(adj[i * 3]), g = lin8(adj[i * 3 + 1]), b = lin8(adj[i * 3 + 2]), L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (L < 1e-5) { out[i * 3] = adj[i * 3]; out[i * 3 + 1] = adj[i * 3 + 1]; out[i * 3 + 2] = adj[i * 3 + 2]; continue; }
+    const sc = (L + k * (dgInv(L) - L)) / L;
+    out[i * 3] = ienc(Math.min(1, r * sc)); out[i * 3 + 1] = ienc(Math.min(1, g * sc)); out[i * 3 + 2] = ienc(Math.min(1, b * sc));
+  }
+  return out;
+}
+function quantize(adj) {
+  const algo = exactOnce ? 'none' : P.algo, pal = exactOnce ? PALETTES.ideal.c : curPalette(), en = exactOnce ? [true, true, true, true] : P.en;
+  adj = dotgain(adj, algo === 'none' ? 0 : P.dgain);
+  const N = W * H, idx = new Uint8Array(N), pl = pal.map(c => [lin8(c[0]), lin8(c[1]), lin8(c[2])]), pLab = pl.map(c => { const o = [0, 0, 0]; lab(c[0], c[1], c[2], o); return o; });
+  const cand = [0, 1, 2, 3].filter(i => en[i]), useLab = !exactOnce && P.dist === 'lab', tmp = [0, 0, 0];
+  function nearest(r, g, b) {
+    let best = cand[0], bd = 1e30;
+    if (useLab) { lab(r, g, b, tmp); for (const i of cand) { const d0 = tmp[0] - pLab[i][0], d1 = tmp[1] - pLab[i][1], d2 = tmp[2] - pLab[i][2], d = d0 * d0 + d1 * d1 + d2 * d2; if (d < bd) { bd = d; best = i; } } }
+    else for (const i of cand) { const d0 = r - pl[i][0], d1 = g - pl[i][1], d2 = b - pl[i][2], d = 0.3 * d0 * d0 + 0.59 * d1 * d1 + 0.11 * d2 * d2; if (d < bd) { bd = d; best = i; } }
+    return best;
+  }
+  const str = P.strength / 100;
+  if (algo === 'none') {
+    for (let i = 0; i < N; i++) idx[i] = nearest(lin8(adj[i * 3]), lin8(adj[i * 3 + 1]), lin8(adj[i * 3 + 2]));
+  } else if (algo === 'bayer4' || algo === 'bayer8' || algo === 'noise') {
+    const spread = 0.55 * str;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; let t;
+      if (algo === 'bayer4') t = (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5;
+      else if (algo === 'bayer8') t = (BAYER8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 - 0.5;
+      else { const f = 0.06711056 * x + 0.00583715 * y; t = (52.9829189 * (f - Math.floor(f))) % 1 - 0.5; }
+      const o = t * spread * 255;
+      idx[i] = nearest(lin8(clamp(adj[i * 3] + o, 0, 255)), lin8(clamp(adj[i * 3 + 1] + o, 0, 255)), lin8(clamp(adj[i * 3 + 2] + o, 0, 255)));
+    }
+  } else {
+    const K = KERNELS[algo], lin = new Float32Array(N * 3);
+    for (let i = 0; i < N * 3; i++) lin[i] = lin8(adj[i]);
+    for (let y = 0; y < H; y++) {
+      const rev = P.serp && (y & 1);
+      for (let s = 0; s < W; s++) {
+        const x = rev ? W - 1 - s : s, i = y * W + x, o = i * 3;
+        const r = clamp(lin[o], 0, 1), g = clamp(lin[o + 1], 0, 1), b = clamp(lin[o + 2], 0, 1);
+        const k = nearest(r, g, b); idx[i] = k;
+        const er = (r - pl[k][0]) * str / K.d, eg = (g - pl[k][1]) * str / K.d, eb = (b - pl[k][2]) * str / K.d;
+        for (const [dx, dy, w] of K.k) {
+          const xx = x + (rev ? -dx : dx), yy = y + dy;
+          if (xx < 0 || xx >= W || yy >= H) continue;
+          const q = (yy * W + xx) * 3; lin[q] += er * w; lin[q + 1] += eg * w; lin[q + 2] += eb * w;
+        }
+      }
+    }
+  }
+  return idx;
+}
+function drawOut(idx) {
+  const pal = P.simPanel ? PALETTES.panel.c : curPalette(), img = pctx.createImageData(W, H), d = img.data;
+  for (let i = 0; i < W * H; i++) { const c = pal[idx[i]]; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; }
+  pctx.putImageData(img, 0, 0);
+  pv.style.width = P.scale === 'one' ? W + 'px' : '100%'; $('pvwrap').style.overflow = P.scale === 'one' ? 'auto' : 'hidden';
+}
+function buildFrame(idx, orient) {
+  const f = new Uint8Array(FRAME);
+  for (let line = 0; line < W; line++) for (let p = 0; p < H; p++) {
+    const u = orient === 'left' ? line : W - 1 - line, v = orient === 'left' ? H - 1 - p : p;
+    f[line * 64 + (p >> 2)] |= idx[v * W + u] << (6 - 2 * (p & 3));
+  }
+  return f;
+}
+function frameToIdx(frame, orient) {
+  const idx = new Uint8Array(W * H);
+  for (let line = 0; line < W; line++) for (let p = 0; p < H; p++) {
+    const u = orient === 'left' ? line : W - 1 - line, v = orient === 'left' ? H - 1 - p : p;
+    idx[v * W + u] = (frame[line * 64 + (p >> 2)] >> (6 - 2 * (p & 3))) & 3;
+  }
+  return idx;
+}
+function idxToCanvas(idx, palette, w = W, h = H) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), img = c.createImageData(W, H), d = img.data;
+  for (let i = 0; i < W * H; i++) { const p = palette[idx[i]]; d[i * 4] = p[0]; d[i * 4 + 1] = p[1]; d[i * 4 + 2] = p[2]; d[i * 4 + 3] = 255; }
+  c.putImageData(img, 0, 0);
+  if (w === W) return cv;
+  const s = document.createElement('canvas'); s.width = w; s.height = h; const sc = s.getContext('2d'); sc.imageSmoothingQuality = 'high'; sc.drawImage(cv, 0, 0, w, h); return s;
+}
+let schT = 0;
+function schedule() { clearTimeout(schT); schT = setTimeout(convert, 90); }
+async function convert() {
+  if (convBusy) { convAgain = true; return; }
+  convBusy = true;
   try {
-    const d = await navigator.bluetooth.requestDevice(all === true ? { acceptAllDevices: true, optionalServices: [SVC] } : { filters: [{ namePrefix: 'Gecko-' }, { namePrefix: 'V300' }], optionalServices: [SVC] });
-    log(TT('подключаюсь к ') + d.name + ' ...');
-    await openGatt(d);
-  } catch (e) {
-    log(TT('ошибка подключения: ') + e);
-    toast(e && e.name === 'NotFoundError' ? TT('Устройство не выбрано') : TT('Не удалось подключиться: ') + (e.message || e));
+    const t0 = performance.now();
+    renderBase();
+    const adj = tone(bctx.getImageData(0, 0, W, H).data);
+    await sleep(0);
+    const idx = quantize(adj);
+    lastIdx = idx; lastFrame = buildFrame(idx, P.orient);
+    drawOut(idx);
+    const cnt = [0, 0, 0, 0]; for (let i = 0; i < idx.length; i++) cnt[idx[i]]++;
+    const pal = curPalette(), nm = [TT('чёрный'), TT('белый'), TT('жёлтый'), TT('красный')];
+    $('stat').innerHTML = cnt.map((c, i) => '<span><span class="sw" style="background:rgb(' + pal[i].join(',') + ')"></span>' + nm[i] + ' ' + (100 * c / idx.length).toFixed(1) + '%</span>').join('') + TT('<span>расчёт ') + (performance.now() - t0).toFixed(0) + TT(' мс</span>');
+    $('cvInfo').textContent = TT('кадр ') + FRAME + TT(' Б, CRC ') + h8(crc32(lastFrame));
+    $('bPng').disabled = $('bBin').disabled = !src;
+    updateUpButtons();
+  } catch (e) { log(TT('ошибка конвертера: ') + e.message); }
+  convBusy = false;
+  if (convAgain) { convAgain = false; schedule(); }
+}
+
+function demoImage() {
+  const c = document.createElement('canvas'); c.width = 1440; c.height = 512; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 1440, 512); g.addColorStop(0, '#0a1f6b'); g.addColorStop(.45, '#c4308b'); g.addColorStop(.75, '#ff7a1a'); g.addColorStop(1, '#ffe14d'); x.fillStyle = g; x.fillRect(0, 0, 1440, 512);
+  const cols = ['#e53935', '#fdd835', '#43a047', '#1e88e5', '#ffffff', '#000000'];
+  for (let i = 0; i < 6; i++) { const rg = x.createRadialGradient(200 + i * 220, 250, 10, 220 + i * 220, 270, 110); rg.addColorStop(0, '#fff'); rg.addColorStop(.35, cols[i]); rg.addColorStop(1, 'rgba(0,0,0,.55)'); x.fillStyle = rg; x.beginPath(); x.arc(220 + i * 220, 270, 100, 0, 7); x.fill(); }
+  x.fillStyle = '#fff'; x.font = 'bold 120px sans-serif'; x.textAlign = 'center'; x.fillText('GECKO SLIDE', 720, 110); x.fillStyle = '#000'; x.font = 'bold 54px sans-serif'; x.fillText(TT('4 цвета BWRY'), 720, 480);
+  return c;
+}
+function calibCanvas() {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), C = PALETTES.ideal.c.map(v => 'rgb(' + v.join(',') + ')');
+  const rect = (x, y, w, h, k) => { c.fillStyle = C[k]; c.fillRect(x, y, w, h); };
+  rect(0, 0, W, H, 1); rect(0, 0, W, 2, 0); rect(0, H - 2, W, 2, 0); rect(0, 0, 2, H, 0); rect(W - 2, 0, 2, H, 0);
+  for (let i = 0; i < 4; i++) { rect(24 + i * 174, 8, 150, 46, i); c.fillStyle = C[[1, 0, 0, 1][i]]; c.font = 'bold 9px monospace'; c.textBaseline = 'top'; c.fillText(['K', 'W', 'Y', 'R'][i], 30 + i * 174, 12); }
+  for (const [a, b, x0, y0] of [[0, 1, 24, 62], [0, 3, 24, 108], [0, 2, 24, 154], [1, 3, 372, 62], [1, 2, 372, 108], [2, 3, 372, 154]])
+    for (let s = 0; s < 9; s++) for (let y = 0; y < 40; y++) for (let x = 0; x < 36; x++) rect(x0 + s * 36 + x, y0 + y, 1, 1, BAYER8[(y & 7) * 8 + (x & 7)] < s * 8 ? b : a);
+  const y0 = 200, h = 46;
+  for (let x = 0; x < 72; x += 2) rect(24 + x, y0, 1, h, 0);
+  for (let x = 0; x < 72; x += 4) rect(104 + x, y0, 2, h, 0);
+  for (let y = 0; y < h; y += 2) rect(184, y0 + y, 72, 1, 0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < 72; x++) { if (((x + y) & 1) === 0) { rect(264 + x, y0 + y, 1, 1, 0); rect(344 + x, y0 + y, 1, 1, 3); rect(424 + x, y0 + y, 1, 1, 2); } rect(504 + x, y0 + y, 1, 1, ((x + y) >> 2 & 1) ? 3 : 2); }
+  for (let i = 0; i < 4; i++) { rect(584 + i * 6, y0 + i * 6, 112 - i * 12, 2, i & 1 ? 1 : 0); rect(584 + i * 6, y0 + h - 2 - i * 6, 112 - i * 12, 2, i & 1 ? 1 : 0); }
+  for (const [x, y] of [[8, 8], [W - 9, 8], [8, H - 9], [W - 9, H - 9]]) { rect(x - 4, y, 9, 1, 3); rect(x, y - 4, 1, 9, 3); }
+  return cv;
+}
+function calib2Canvas() {
+  const s = document.createElement('canvas'); s.width = W; s.height = H; const c = s.getContext('2d'), I = PALETTES.ideal.c;
+  const lf = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }, ef = v => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+  const mix = (a, b, t) => 'rgb(' + [0, 1, 2].map(i => Math.round(ef(lf(I[a][i]) * (1 - t) + lf(I[b][i]) * t))).join(',') + ')';
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+  for (const x0 of [24, 372]) {
+    for (const [a, b, y0] of [[0, 1, 10], [0, 3, 60], [1, 2, 110], [2, 3, 160]]) for (let x = 0; x < 324; x++) { c.fillStyle = mix(a, b, x / 323); c.fillRect(x0 + x, y0, 1, 44); }
+    for (let i = 0; i < 3; i++) { const v = Math.round(ef((i + 1) / 4)); c.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; c.fillRect(x0 + i * 114, 212, 96, 36); }
   }
+  const adj = new Float32Array(W * H * 3), d = c.getImageData(0, 0, W, H).data;
+  for (let i = 0; i < W * H; i++) { adj[i * 3] = d[i * 4]; adj[i * 3 + 1] = d[i * 4 + 1]; adj[i * 3 + 2] = d[i * 4 + 2]; }
+  const keep = { algo: P.algo, strength: P.strength, serp: P.serp, dgain: P.dgain, pal: P.pal, dist: P.dist, en: P.en };
+  Object.assign(P, { algo: 'fs', strength: 100, serp: true, pal: 'ideal', dist: 'lab', en: [true, true, true, true] });
+  P.dgain = 0; const ia = quantize(adj); P.dgain = 100; const ib = quantize(adj); Object.assign(P, keep);
+  const idx = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) idx[y * W + x] = x < 360 ? ia[y * W + x] : ib[y * W + x];
+  const cv = idxToCanvas(idx, I), g = cv.getContext('2d'), col = k => 'rgb(' + I[k].join(',') + ')', rect = (x, y, w, h, k) => { g.fillStyle = col(k); g.fillRect(x, y, w, h); };
+  rect(0, 0, W, 2, 0); rect(0, H - 2, W, 2, 0); rect(0, 0, 2, H, 0); rect(W - 2, 0, 2, H, 0); rect(359, 4, 2, H - 8, 0);
+  for (const [x, y] of [[8, 8], [W - 9, 8], [8, H - 9], [W - 9, H - 9]]) { rect(x - 4, y, 9, 1, 3); rect(x, y - 4, 1, 9, 3); }
+  g.fillStyle = col(0); g.font = 'bold 9px monospace'; g.textBaseline = 'top'; g.fillText('A', 24, 1); g.fillText('B', 372, 1);
+  return cv;
 }
-async function reconnect() {
-  if (!dev) return;
-  try { log(TT('переподключаюсь к ') + dev.name + ' ...'); await openGatt(dev); }
-  catch (e) { toast(TT('Не удалось подключиться: ') + (e.message || e)); }
+function tvIdx() {
+  const idx = new Uint8Array(W * H).fill(1), set = (x, y, k) => { if (x >= 0 && x < W && y >= 0 && y < H) idx[y * W + x] = k; };
+  const rect = (x, y, w, h, k) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) set(x + i, y + j, k); };
+  const frame = (x, y, w, h, k) => { rect(x, y, w, 1, k); rect(x, y + h - 1, w, 1, k); rect(x, y, 1, h, k); rect(x + w - 1, y, 1, h, k); };
+  for (let k = -11; k <= 11; k++) rect(360 + 32 * k, 0, 1, H, 0);
+  for (let k = -4; k <= 4; k++) rect(0, Math.min(H - 1, 128 + 32 * k), W, 1, 0);
+  for (let x = 0; x < W; x++) { const y = Math.round(x * (H - 1) / (W - 1)); set(x, y, 0); set(x, H - 1 - y, 0); }
+  const ring = (cx, cy, r, th) => { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) - r) < th) set(x, y, 0); };
+  ring(360, 128, 118, 1.1);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dx = x + 0.5 - 360, dy = y + 0.5 - 128; if (Math.hypot(dx, dy) < 52) set(x, y, dx < 0 ? (dy < 0 ? 1 : 3) : (dy < 0 ? 2 : 0)); }
+  ring(360, 128, 52, 1.1);
+  rect(18, 18, 214, 220, 1); frame(18, 18, 214, 220, 0);
+  [1, 2, 3, 0].forEach((k, i) => rect(22 + i * 51, 22, 51, 56, k)); frame(22, 22, 204, 56, 0);
+  for (let s = 0; s < 9; s++) for (let y = 0; y < 26; y++) for (let x = 0; x < 22; x++) set(22 + s * 22 + x, 84 + y, BAYER8[(y & 7) * 8 + (x & 7)] < s * 8 ? 1 : 0); frame(22, 84, 198, 26, 0);
+  [2, 3, 4, 5, 6, 8].forEach((p, i) => { const x0 = 22 + i * 34; for (let x = 0; x < 34; x++) if (x % p === 0) rect(x0 + x, 116, 1, 56, 0); frame(x0, 116, 34, 56, 0); for (let y = 0; y < 56; y++) if (y % p === 0) rect(x0, 178 + y, 34, 1, 0); frame(x0, 178, 34, 56, 0); });
+  rect(488, 18, 214, 220, 1); frame(488, 18, 214, 220, 0);
+  [[0, 3], [1, 3], [1, 2], [2, 3]].forEach(([a, b], r) => { for (let s = 0; s < 9; s++) for (let y = 0; y < 20; y++) for (let x = 0; x < 22; x++) set(492 + s * 22 + x, 22 + r * 24 + y, BAYER8[(y & 7) * 8 + (x & 7)] < s * 8 ? b : a); frame(492, 22 + r * 24, 198, 20, 0); });
+  const checker = (x0, y0, w, h, cell, k) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) set(x0 + x, y0 + y, ((Math.floor(x / cell) + Math.floor(y / cell)) & 1) ? 1 : k); frame(x0, y0, w, h, 0); };
+  checker(492, 124, 48, 56, 1, 0); checker(542, 124, 48, 56, 2, 0); checker(592, 124, 48, 56, 1, 3); checker(642, 124, 48, 56, 1, 2);
+  [0, 1, 2, 3].forEach((k, i) => { rect(492 + i * 50, 186, 48, 48, k); frame(492 + i * 50, 186, 48, 48, 0); });
+  rect(0, 0, W, 2, 0); rect(0, H - 2, W, 2, 0); rect(0, 0, 2, H, 0); rect(W - 2, 0, 2, H, 0);
+  for (const [x, y] of [[2, 2], [W - 16, 2], [2, H - 16], [W - 16, H - 16]]) rect(x, y, 14, 14, 3);
+  return idx;
 }
-function onDisc() { stopFlag = true; if (waiter) { const w = waiter; waiter = null; w(); } log(TT('соединение закрыто')); setConn(false); }
-function setConn(on) {
-  $('connPill').classList.toggle('on', on); $('connTxt').textContent = on ? TT('подключено: ') + (dev ? dev.name : '') : TT('не подключено');
-  $('bConn').disabled = $('bConnAll').disabled = on; $('bDisc').disabled = !on;
-  $('bReconn').hidden = on || !dev;
-  for (const id of ['bSlots', 'bNext', 'bEraseAll', 'bCfg', 'bCfgGet', 'bShowNext', 'bSplash', 'bReboot', 'bHw',
-                   'bNfcSnap', 'bNfcStop', 'bNfcGet', 'bNfcBk', 'bNfcWr', 'bNfcRestore', 'bNfcUnlock']) $(id).disabled = !on;
-  nfcButtons();
-  document.querySelectorAll('.fill').forEach(b => b.disabled = !on);
-  $('hint').hidden = on && !!navigator.bluetooth; $('bDisc').hidden = !on;
-  updateUpButtons(); updateOtaButtons(); renderSlots(); renderHeadPills();
+function orientTestCanvas() {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = '#000'; c.lineWidth = 6; c.strokeRect(10, 10, W - 20, H - 20);
+  c.fillStyle = '#e53935'; c.fillRect(26, 26, 150, 28); c.fillRect(26, 26, 30, 204); c.fillRect(26, 110, 110, 28);
+  c.fillStyle = '#000'; c.beginPath(); c.moveTo(310, 34); c.lineTo(350, 84); c.lineTo(324, 84); c.lineTo(324, 210); c.lineTo(296, 210); c.lineTo(296, 84); c.lineTo(270, 84); c.closePath(); c.fill();
+  c.font = 'bold 54px sans-serif'; c.textBaseline = 'middle'; c.fillText('UP', 380, 96);
+  c.fillStyle = '#fdd835'; c.fillRect(380, 146, 290, 64);
+  c.fillStyle = '#000'; c.font = 'bold 34px sans-serif'; c.fillText('GECKO SLIDE', 398, 178);
+  return cv;
 }
-$('bConn').onclick = () => connect();
-$('bConnAll').onclick = () => connect(true);
-$('bReconn').onclick = () => reconnect();
-$('bDisc').onclick = () => { if (connected()) dev.gatt.disconnect(); };
-setInterval(() => { if (connected() && !busy && document.visibilityState === 'visible') cmd([0x30]); }, 5000);
-setInterval(() => { if (connected() && !busy && document.visibilityState === 'visible') cmd([0x35]); }, 60000);
-setInterval(() => { if (tag.st) { renderSlideInfo(); renderTagCountdown(); } }, 1000);
-
-/* ===== СОСТОЯНИЕ И СЛОТЫ ===== */
-const fmtT = s => s === 0xFFFFFFFF ? '—' : (s >= 3600 ? Math.floor(s / 3600) + TT(' ч ') : '') + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-const fmtUp = s => (s >= 86400 ? Math.floor(s / 86400) + TT(' д ') : '') + (s >= 3600 ? Math.floor(s % 86400 / 3600) + TT(' ч ') : '') + Math.floor(s % 3600 / 60) + TT(' мин ') + s % 60 + TT(' с');
-function nextLeft() { return (!tag.st || tag.st.nextS === 0xFFFFFFFF || !tag.st.auto) ? 0xFFFFFFFF : Math.max(0, tag.st.nextS - Math.floor((performance.now() - tag.statusAt) / 1000)); }
-function renderTagCountdown() { const e = $('kvNext'); if (e) e.textContent = fmtT(nextLeft()); }
-function renderTag() {
-  const s = tag.st; if (!s) return;
-  $('pnState').innerHTML = (s.pst === 1 ? '⏳ ' : s.pst === 3 ? '⚠️ ' : s.pst === 2 ? '✔️ ' : '') + TT(PN_STATE[s.pst]) + (s.pst === 1 ? ': ' + STEP_TXT(s.step) : '');
-  if (s.pst === 1) progPct('pn', TT('Экран обновляется: ') + STEP_TXT(s.step), STEP_PCT[Math.min(s.step, 27)], 0, 0); else progOff('pn');
-  $('pnBar').style.width = (s.pst === 1 ? STEP_PCT[Math.min(s.step, 27)] : s.pst === 0 ? 0 : 100) + '%';
-  $('pnKv').innerHTML = '';
-  const rows = [[TT('Показано'), s.src === 2 ? TT('слот ') + s.shown : s.src === 3 ? TT('заливка ') + s.shown : TT(PN_SRC[s.src])],
-    [TT('Ошибка панели'), s.perr ? (PN_ERR[s.perr] || s.perr) : TT('нет')],
-    [TT('Обновлений с запуска'), s.count], [TT('Расхождений CRC слота'), s.crcBad],
-    [TT('До автосмены'), '<span id="kvNext">' + fmtT(nextLeft()) + '</span>'], [TT('Работает'), fmtUp(s.upS)]];
-  for (const [k, v] of rows) { const a = document.createElement('div'), b = document.createElement('div'); a.textContent = k; b.innerHTML = v; $('pnKv').append(a, b); }
+function textCanvas() {
+  const I = PALETTES.ideal.c, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const g = mk.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const text = $('txtIn').value.replace(/\r/g, ''), fam = $('txtFont').value, wt = $('txtWeight').value, al = $('txtAlign').value, manual = +$('txtSize').value;
+  const mx = 18, my = 12, maxW = W - 2 * mx, maxH = H - 2 * my;
+  const wrap = sz => {
+    g.font = wt + ' ' + sz + 'px ' + fam; const out = [];
+    for (const para of text.split('\n')) {
+      if (!para.trim()) { out.push(''); continue; }
+      let line = '';
+      for (const w of para.split(/\s+/).filter(Boolean)) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width <= maxW) line = t; else { if (!line || g.measureText(w).width > maxW) return null; out.push(line); line = w; } }
+      out.push(line);
+    }
+    return out;
+  };
+  let size = manual || 220, lines = null;
+  for (; size >= 8; size -= manual ? 1 : 2) { lines = wrap(size); if (lines && lines.length * size * 1.18 <= maxH) break; lines = null; }
+  if (!lines) { size = 8; lines = wrap(8) || [text]; }
+  g.font = wt + ' ' + size + 'px ' + fam; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.textAlign = al;
+  const lh = size * 1.18, y0 = H / 2 - (lines.length - 1) * lh / 2, x = al === 'left' ? mx : al === 'right' ? W - mx : W / 2;
+  lines.forEach((l, i) => g.fillText(l, x, y0 + i * lh));
+  const md = g.getImageData(0, 0, W, H).data, c2 = cv.getContext('2d'), out = c2.createImageData(W, H), fg = I[+$('txtFg').value], bg = I[+$('txtBg').value];
+  for (let i = 0; i < W * H; i++) { const c = md[i * 4] < 128 ? fg : bg; out.data[i * 4] = c[0]; out.data[i * 4 + 1] = c[1]; out.data[i * 4 + 2] = c[2]; out.data[i * 4 + 3] = 255; }
+  c2.putImageData(out, 0, 0); return cv;
 }
-function renderSlideInfo() {
-  const s = tag.st, c = tag.cfg; if (!s) { $('slideInfo').textContent = ''; return; }
-  $('slideInfo').textContent = (c && c.en ? TT('До автосмены') + ': ' + fmtT(nextLeft()) + ' · ' : '') + TT('Показано') + ': ' + (s.src === 2 ? TT('слот ') + s.shown : TT(PN_SRC[s.src]));
-}
-function renderHw() {
-  const h = tag.hw, kv = $('hwKv'); kv.textContent = '';
-  const add = (k, v) => { const a = document.createElement('div'), b = document.createElement('div'); a.textContent = k; if (v instanceof Node) b.appendChild(v); else b.textContent = v; kv.append(a, b); };
-  if (h[0]) { add('Firmware', 'v' + h[0][2] + '.' + h[0][3] + (h[0].length > 16 ? '.' + h[0][16] : '') + ' (Gecko Slide)'); add('Reset cause', '0x' + u32(h[0], 4).toString(16)); add(TT('Работает'), fmtUp(u32(h[0], 8))); add('PART', '0x' + h8(u32(h[0], 12))); }
-  if (h[1] && h[1].length > 14 && h[1][14] === 1) { add('EUI-64', TT('опасная команда заблокирована: приложите телефон к метке (NFC) и повторите в течение 60 с')); }
-  else if (h[1]) { const id = hex(h[1].slice(2, 10)).replace(/ /g, ''), sp = document.createElement('span'); sp.textContent = id; sp.className = 'blur'; sp.onclick = () => sp.classList.toggle('show'); add('EUI-64', sp); add('MCU Memory', u16(h[1], 10) + ' KB / ' + u16(h[1], 12) + ' KB'); }
-  if (h[2]) { add('Flash JEDEC', hex(h[2].slice(2, 5))); add('Panel ID', '0x' + u16(h[2], 5).toString(16).padStart(4, '0')); add('Refresh time', (u32(h[2], 8) / 1000).toFixed(1) + ' s'); }
-  if (h[3]) { add('BLE interval', (u32(h[3], 2) / 1000).toFixed(1) + ' ms'); add('Last RSSI', ((h[3][8] << 24) >> 24) + ' dBm'); add('TX power', ((((h[3][9] | h[3][10] << 8) << 16) >> 16) / 10).toFixed(1) + ' dBm'); add('WDOG', h[3][11] ? 'ON' : 'off'); }
-}
-
-function fillSelects() {
-  const up = $('upSlot'); up.textContent = '';
-  for (let s = 1; s <= 10; s++) up.add(new Option(TT('слот ') + s, s));
-  up.value = String(lsGet('gs.slot', 1));
-  up.onchange = () => lsSet('gs.slot', +up.value);
-}
-function renderSlots() {
-  const g = $('slotGrid'); g.textContent = '';
-  for (let s = 1; s <= 10; s++) {
-    const t = tag.slots[s], rec = LIB.mem.get(s), card = document.createElement('div'); card.className = 'slot' + (t && t.cur ? ' cur' : '');
-    const match = t && t.show && rec && rec.crc === t.crc && rec.total === t.total;
-    const badges = [];
-    if (!t) badges.push([TT('нет данных с метки'), '']); else if (!t.valid) badges.push([TT('пусто'), '']); else badges.push([match ? TT('совпадает с запомненным') : (rec ? TT('в метке другое') : TT('в метке чужое')), match ? 'ok' : 'warn']);
-    if (t && t.cur) badges.push([TT('показан'), 'ok']);
-    const hd = document.createElement('div'); hd.className = 'hd'; hd.innerHTML = '<span>' + TT('Слот ') + s + '</span><span></span>';
-    for (const [x, c] of badges) { const b = document.createElement('span'); b.className = 'badge ' + c; b.textContent = x; hd.lastChild.append(b, ' '); }
-    card.appendChild(hd);
-    const pick = () => { $('upSlot').value = s; lsSet('gs.slot', s); document.querySelector('[data-t=edit]').click(); toast(TT('Слот ') + s + TT(' выбран для загрузки')); };
-    if ((!t || !t.valid) && !rec) { const r0 = document.createElement('div'); r0.className = 'row'; const bu = document.createElement('button'); bu.textContent = TT('Загрузить сюда'); bu.onclick = pick; r0.appendChild(bu); card.appendChild(r0); g.appendChild(card); continue; }
-    if (rec && rec.thumb && (match || !t || !t.show)) { const im = document.createElement('img'); im.src = rec.thumb; im.style.cssText = 'width:100%;aspect-ratio:720/256;border-radius:6px;background:#000;image-rendering:pixelated;display:block'; card.appendChild(im); }
-    else { const e = document.createElement('div'); e.className = 'empty'; e.textContent = t && t.show ? TT('в метке другое') : TT('пусто'); card.appendChild(e); }
-    const meta = document.createElement('div'); meta.className = 'n'; meta.textContent = (rec ? rec.name + ' · ' : '') + (t && t.valid ? t.total + TT(' Б, CRC ') + h8(t.crc) : ''); card.appendChild(meta);
-    const row = document.createElement('div'); row.className = 'row';
-    const lab = document.createElement('label'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!(t && t.inList); cb.disabled = !connected() || !t || !t.show;
-    cb.onchange = () => setMask(s, cb.checked); lab.append(cb, TT(' в слайдшоу')); row.appendChild(lab); card.appendChild(row);
-    const r2 = document.createElement('div'); r2.className = 'row';
-    const mk = (txt, fn, dis, cls) => { const b = document.createElement('button'); b.textContent = txt; b.disabled = dis; if (cls) b.className = cls; b.onclick = fn; r2.appendChild(b); };
-    mk(TT('Показать'), () => cmd([0x32, s]), !connected() || !t || !t.show);
-    mk(TT('Загрузить сюда'), pick, false);
-    mk(TT('Проверить'), () => cmd([0x24, s]), !connected() || !t || !t.valid);
-    mk(TT('Забыть'), async () => { if (rec && confirm(TT('Забыть запомненную картинку слота ') + s + TT('? В метке она останется.'))) { await LIB.del(s); renderSlots(); } }, !rec, 'd');
-    card.appendChild(r2); g.appendChild(card);
-  }
-}
-let maskT = 0;
-function setMask(s, on) { if (!tag.cfg) return; tag.cfg.mask = on ? (tag.cfg.mask | 1 << s) : (tag.cfg.mask & ~(1 << s)); clearTimeout(maskT); maskT = setTimeout(() => sendCfgObj(tag.cfg), 700); }
-$('bSlots').onclick = () => cmd([0x31]);
-$('bEraseAll').onclick = () => { if (confirm(TT('Стереть все 10 слайдов в метке? Потребуется приложить телефон (NFC).'))) cmd([0x25, 0xA5]); };
-$('bNext').onclick = $('bShowNext').onclick = () => cmd([0x33]);
-$('bSplash').onclick = () => cmd([0x39]);
-document.querySelectorAll('.fill').forEach(b => b.onclick = () => cmd([0x38, +b.dataset.c]));
-$('bReboot').onclick = () => { if (confirm(TT('Перезагрузить метку?'))) cmd([0x36, 0xA5]); };
-$('bHw').onclick = async () => { tag.hw = {}; renderHw(); await cmd([0x37], 'hw'); };
-
-/* ===== НАСТРОЙКИ ===== */
-const INTERVALS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440], TXS = [-20, -15, -10, -5, 0, 3, 6, 10];
-function buildCfgUi() {
-  $('cInt').textContent = ''; $('cTx').textContent = '';
-  for (const m of INTERVALS) $('cInt').add(new Option(m < 60 ? m + TT(' мин') : (m / 60) + TT(' ч') + (m === 1440 ? TT(' (сутки)') : ''), m));
-  $('cInt').add(new Option(TT('другой…'), 'c'));
-  $('cInt').onchange = () => { $('cIntCustomWrap').hidden = $('cInt').value !== 'c'; };
-  for (const d of TXS) $('cTx').add(new Option((d > 0 ? '+' : '') + d + ' dBm', d));
-}
-function fillCfg() {
-  const c = tag.cfg; if (!c) return;
-  $('cEn').checked = c.en; $('cMode').value = c.mode; $('cTemp').value = c.temp;
-  if (INTERVALS.includes(c.interval)) { $('cInt').value = c.interval; $('cIntCustomWrap').hidden = true; } else { $('cInt').value = 'c'; $('cIntCustomWrap').hidden = false; $('cIntCustom').value = c.interval; }
-  if (!TXS.includes(c.tx)) $('cTx').add(new Option(c.tx + ' dBm', c.tx));
-  $('cTx').value = c.tx; $('cTxAct').textContent = TT('фактически ') + (c.txAct / 10).toFixed(1) + ' dBm';
-  $('cClean').disabled = c.clean === undefined; $('cClean').value = c.clean === undefined ? '' : c.clean;
-  $('cCleanMode').disabled = c.cleanMode === undefined; $('cCleanMode').value = c.cleanMode === undefined ? 0 : c.cleanMode;
-  $('cDeep').disabled = $('cTAuto').disabled = $('cRot').disabled = c.flags === undefined;
-  $('cRot').checked = !!(c.flags & 8); $('cDeep').checked = !!(c.flags & 1); $('cTAuto').checked = !!(c.flags & 4);
-  $('cFlagInfo').textContent = c.flags === undefined ? TT('нужна прошивка 2.0') : TT('Все режимы по умолчанию выключены. Глубокий сон действует, когда окно Bluetooth закрыто; после касания телефона метка просыпается. Датчик температуры: перед каждым обновлением экрана метка читает температуру у самой панели (при отказе берёт температуру кристалла). Поворот на 180° переворачивает всё, что рисует панель со следующего обновления.');
-  $('cNfc').disabled = c.nfc === undefined; $('cNfc').checked = !!c.nfc;
-  $('cNfcInfo').textContent = c.nfc === undefined ? '' : 'taps: ' + c.taps;
-}
-function renderHwLine() {
-  const el = $('hwLine'), known = tag.slots.slice(1).filter(Boolean).length;
-  el.hidden = !connected(); if (el.hidden) return;
-  let t = TT('Процессор 38,4 МГц');
-  if (known >= 10) { const used = tag.slots.slice(1).filter(x => x && x.valid).length; t += TT(' · флеш для слайдов: занято ') + used + TT(' из 10 (') + used * 45 + TT(' КиБ), свободно ') + (10 - used) * 45 + TT(' КиБ из 450 КиБ'); }
-  el.textContent = t;
-}
-function renderHeadPills() {
-  renderHwLine();
-  const bp = $('battPill'), tp = $('tempPill'), b = connected() ? tag.batt : null;
-  bp.hidden = tp.hidden = !b; if (!b) return;
-  bp.textContent = b.mv ? TT('батарея ') + (b.mv / 1000).toFixed(2) + ' V' + (b.level === 1 ? TT(', низкий заряд') : b.level === 2 ? TT(', критический') : '') : TT('батарея: не измерена');
-  bp.className = 'pill' + (b.level === 2 ? ' bad' : b.level === 1 ? ' warn' : '');
-  tp.hidden = b.tUsed === undefined; if (b.tUsed !== undefined) tp.textContent = TT('панель ') + b.tUsed + ' °C';
-}
-function renderBatt() {
-  const b = tag.batt; if (!b) return; renderHeadPills();
-  $('cBattLow').disabled = $('cBattCrit').disabled = false;
-  $('cBattLow').value = ((2000 + 10 * b.low) / 1000).toFixed(2); $('cBattCrit').value = ((2000 + 10 * b.crit) / 1000).toFixed(2);
-  const L = [TT('норма'), TT('низкий заряд'), TT('критический: автосмена остановлена')];
-  $('cBattInfo').textContent = b.mv ? (b.mv / 1000).toFixed(2) + TT(' В — ') + L[b.level] + TT(', измерено ') + Math.round(b.age / 60) + TT(' мин назад') : TT('ещё не измерено');
-  if (b.chipT !== undefined) $('cTempInfo').textContent = (b.chipT === -32768 ? 'MCU: —' : 'MCU: ' + (b.chipT / 10).toFixed(1) + ' °C') + ' | panel: ' + b.tUsed + ' °C';
-}
-function sendCfgObj(c) {
-  const arr = [0x34, c.en ? 1 : 0, c.mode, c.interval & 255, c.interval >> 8, c.mask & 0xFE, c.temp & 255, c.tx & 255, c.nfc ? 1 : 0, (c.mask >> 8) & 7, (c.clean || 0) & 255, (c.cleanMode || 0) & 3];
-  const bl = c.battLow !== undefined ? c.battLow : (tag.batt ? tag.batt.low : 70), bc = c.battCrit !== undefined ? c.battCrit : (tag.batt ? tag.batt.crit : 50);
-  arr.push(bl & 255, bc & 255, (c.flags || 0) & 15);
-  return cmd(arr);
-}
-$('bCfg').onclick = async () => {
-  const c = tag.cfg || { mask: 0x7FE }, inter = $('cInt').value === 'c' ? clamp(+$('cIntCustom').value || 60, 1, 1440) : +$('cInt').value;
-  const bl = $('cBattLow').disabled ? undefined : clamp(Math.round((+$('cBattLow').value * 1000 - 2000) / 10), 10, 200);
-  const bc = $('cBattCrit').disabled ? undefined : clamp(Math.round((+$('cBattCrit').value * 1000 - 2000) / 10), 5, 200);
-  await sendCfgObj({ en: $('cEn').checked, mode: +$('cMode').value, interval: inter, mask: c.mask, temp: clamp(+$('cTemp').value || 0, -20, 60), tx: +$('cTx').value, nfc: $('cNfc').checked, clean: clamp(+$('cClean').value || 0, 0, 250), cleanMode: +$('cCleanMode').value, battLow: bl, battCrit: bc, flags: ($('cDeep').checked ? 1 : 0) | ($('cTAuto').checked ? 4 : 0) | ($('cRot').checked ? 8 : 0) });
-  toast(TT('Настройки отправлены в метку'));
+$('bTextToggle').onclick = () => { $('textBox').hidden = !$('textBox').hidden; if (!$('textBox').hidden) $('txtIn').focus(); };
+$('txtSize').oninput = () => { $('txtSizeOut').textContent = +$('txtSize').value ? $('txtSize').value + ' px' : TT('авто'); };
+$('bText').onclick = async () => { if (!$('txtIn').value.trim()) { toast(TT('Введите текст'), true); return; } setSource(await createImageBitmap(textCanvas()), TT('текст'), true); };
+$('bCalib').onclick = async () => setSource(await createImageBitmap(calibCanvas()), TT('калибровка'), true);
+$('bCalib2').onclick = async () => setSource(await createImageBitmap(calib2Canvas()), TT('проверка растискивания'), true);
+$('bTv').onclick = async () => setSource(await createImageBitmap(idxToCanvas(tvIdx(), PALETTES.ideal.c)), TT('ТВ-таблица'), true);
+$('bOrientTest').onclick = $('bCfgOrientTest').onclick = async () => {
+  setSource(await createImageBitmap(orientTestCanvas()), TT('тест ориентации'), true);
+  $('convCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
-$('bCfgGet').onclick = () => cmd([0x35]);
 
+(() => {
+  const pts = new Map();
+  let drag = null, pinch = null, lastTap = 0;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const resetView = () => { P.zoom = 1; P.panX = 0; P.panY = 0; ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×'; schedule(); saveParams(); };
+  pv.addEventListener('pointerdown', e => {
+    if (!src) return;
+    pv.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) {
+      const now = performance.now();
+      if (now - lastTap < 300) { resetView(); lastTap = 0; return; }
+      lastTap = now;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, px: P.panX, py: P.panY };
+      pv.style.cursor = 'grabbing';
+    } else if (pts.size === 2) {
+      drag = null;
+      pinch = { d0: dist(), z0: P.zoom };
+    }
+  });
+  pv.addEventListener('pointermove', e => {
+    if (!src || !pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size >= 2 && pinch.d0 > 0) {
+      P.zoom = clamp(pinch.z0 * (dist() / pinch.d0), 0.3, 6);
+      ctlEls.zoom.el.value = P.zoom; ctlEls.zoom.out.textContent = P.zoom.toFixed(2) + '×';
+      schedule();
+    } else if (drag && drag.id === e.pointerId && pts.size === 1) {
+      const k = W / pv.getBoundingClientRect().width;
+      P.panX = drag.px + (e.clientX - drag.x) * k; P.panY = drag.py + (e.clientY - drag.y) * k;
+      schedule();
+    }
+  });
+  const end = e => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (drag && drag.id === e.pointerId) { drag = null; pv.style.cursor = 'grab'; saveParams(); }
+  };
+  pv.addEventListener('pointerup', end); pv.addEventListener('pointercancel', end);
+  pv.addEventListener('wheel', e => { if (!src) return; e.preventDefault(); P.zoom = clamp(P.zoom * (e.deltaY < 0 ? 1.06 : 1 / 1.06), 0.3, 6); ctlEls.zoom.el.value = P.zoom; ctlEls.zoom.out.textContent = P.zoom.toFixed(2) + '×'; schedule(); }, { passive: false });
+  const wrap = $('pvwrap');
+  ['dragenter', 'dragover'].forEach(n => wrap.addEventListener(n, e => { e.preventDefault(); wrap.classList.add('drop'); }));
+  ['dragleave', 'drop'].forEach(n => wrap.addEventListener(n, e => { e.preventDefault(); wrap.classList.remove('drop'); }));
+  wrap.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+  document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => x.type.startsWith('image/')); if (f) loadFile(f); });
+})();
+$('bOpen').onclick = () => $('file').click();
+$('file').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
+$('bPaste').onclick = async () => {
+  try { const items = await navigator.clipboard.read(); for (const it of items) { const t = it.types.find(x => x.startsWith('image/')); if (t) { loadFile(await it.getType(t)); return; } } toast(TT('В буфере нет картинки'), true); }
+  catch (e) { toast(TT('Нажмите Ctrl+V на странице')); }
+};
+$('bDemo').onclick = async () => setSource(await createImageBitmap(demoImage()), TT('пример'));
+$('bRotL').onclick = () => { P.rot = (P.rot + 270) % 360; schedule(); };
+$('bRotR').onclick = () => { P.rot = (P.rot + 90) % 360; schedule(); };
+$('bFlipH').onclick = () => { P.flipH = !P.flipH; schedule(); };
+$('bFlipV').onclick = () => { P.flipV = !P.flipV; schedule(); };
+$('bView').onclick = () => { P.zoom = 1; P.panX = 0; P.panY = 0; ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×'; schedule(); saveParams(); };
+$('bPng').onclick = () => pv.toBlob(b => download(b, 'gecko-slide.png'));
+$('bBin').onclick = () => { if (lastFrame) download(new Blob([lastFrame]), 'slide-frame-' + h8(crc32(lastFrame)) + '.bin'); };
 /* ===== NFC ===== */
 let nfcPending = false;
 const NFC = { blk: [], regs: [], regsOk: 0, st: null, bk: [], bkBusy: false, op: null };
@@ -1114,15 +1533,16 @@ $('bNfcSnap').onclick = () => { nfcPending = true; NFC.blk = []; NFC.regs = []; 
 $('bNfcStop').onclick = () => cmd([0x3F, 0x12]);
 $('bNfcGet').onclick = () => cmd([0x3F, 0x13]);
 $('nfcShow').onchange = () => renderNfc();
+$('nfcShowPass').onchange = () => { $('nfcPass').type = $('nfcShowPass').checked ? 'text' : 'password'; };
 function nfcPart(a) { nfcPending = false; if (a[1] < 6) NFC.blk[a[1]] = Array.from(a.slice(2, 18)); else { NFC.regsOk = a[2]; NFC.regs = Array.from(a.slice(3, 10)); } renderNfc(); }
 function nfcStatus(a) { nfcPending = false; NFC.st = { state: a[1], mode: a[2], fail: a[3], ns: a[5], res: a.length > 13 ? a[13] : 0, resBlk: a.length > 14 ? a[14] : 0 }; if (NFC.st.mode >= 3 && NFC.st.state >= 2) nfcOpDone(); renderNfc(); }
 function nfcBkPart(a) { nfcPending = false; if (a[1] < 59) NFC.bk[a[1]] = Array.from(a.slice(2, 18)); NFC.bkBusy = true; nfcButtons(); renderNfc2(true); }
 const nfcBkFull = () => { for (let i = 0; i < 59; i++) if (!NFC.bk[i]) return false; return true; };
 function nfcOpDone() {
   const st = NFC.st; NFC.op = null; NFC.bkBusy = false; nfcButtons(); renderNfc2();
-  if (st.mode === 3 && st.state === 2) toast(nfcBkFull() ? TT('Копия чипа сохранена в странице. Скачайте её в файл.') : 'backup incomplete');
-  if (st.mode === 4) toast(st.state === 2 ? TT('Ссылка записана и проверена чтением.') : 'write error ' + st.res);
-  if (st.mode === 5) toast(st.state === 2 ? TT('Блокировка снята и проверена чтением.') : 'unlock error ' + st.res);
+  if (st.mode === 3 && st.state === 2) toast(nfcBkFull() ? TT('Копия чипа сохранена в странице. Скачайте её в файл.') : 'backup incomplete', !nfcBkFull());
+  if (st.mode === 4) toast(st.state === 2 ? TT('Ссылка записана и проверена чтением.') : 'write error ' + st.res, st.state !== 2);
+  if (st.mode === 5) toast(st.state === 2 ? TT('Блокировка снята и проверена чтением.') : 'unlock error ' + st.res, st.state !== 2);
 }
 function nfcButtons() {
   const on = connected(), full = nfcBkFull(), b = NFC.bkBusy;
@@ -1171,7 +1591,7 @@ async function nfcWriteNdef(ndef, what) {
   try {
     for (let i = 0; i < n; i++) { const blk = new Array(16).fill(0); ndef.slice(i * 16, i * 16 + 16).forEach((b, k) => { blk[k] = b; }); await sendRetry([0x3F, 0x20, i, ...blk], false); }
     await sendRetry([0x3F, 0x21, n, 0xA5], true);
-  } catch (e) { NFC.bkBusy = false; NFC.op = null; nfcButtons(); toast(e.message); }
+  } catch (e) { NFC.bkBusy = false; NFC.op = null; nfcButtons(); toast(e.message, true); }
 }
 $('bNfcBk').onclick = () => { NFC.bk = []; NFC.op = { what: 'backup' }; NFC.bkBusy = true; NFC.st = null; nfcPending = true; nfcButtons(); cmd([0x3F, 0x14]); };
 $('bNfcDl').onclick = () => { if (!nfcBkFull()) return; const buf = new Uint8Array(59 * 16); NFC.bk.forEach((b, i) => buf.set(b, i * 16)); download(new Blob([buf]), 'nfc_chip_backup.bin'); };
@@ -1180,7 +1600,7 @@ $('bNfcRestore').onclick = () => { const d = nfcStock(); if (d) nfcWriteNdef(d, 
 $('bNfcUnlock').onclick = () => { if (!connected() || NFC.bkBusy) return; NFC.bkBusy = true; NFC.op = { what: 'unlock' }; NFC.st = null; nfcPending = true; nfcButtons(); cmd([0x3F, 0x22, 0xA5, 0xAA]); };
 for (const id of ['nfcUrl', 'nfcSsid', 'nfcPass', 'nfcAuth', 'nfcUnOk']) $(id).addEventListener('input', nfcButtons);
 $('nfcKind').addEventListener('change', nfcKindUi);
-$('nfcUrl').value = (() => { try { if (/^https?:$/.test(location.protocol)) return location.origin + location.pathname.replace(/index\.html$/, ''); } catch (e) {} return 'https://steanlab.github.io/SESoid/'; })();
+$('nfcUrl').value = (() => { try { if (/^https?:$/.test(location.protocol)) return location.origin + location.pathname.replace(/index\.html$/, ''); } catch (e) {} return 'https://steanlab.github.io/gecko-slide/'; })();
 nfcButtons();
 function renderNfc2(quiet) { const st = NFC.st, got = NFC.bk.filter(Boolean).length, L = []; if (got) L.push('backup: ' + got + '/59'); if (st && st.mode >= 3 && st.state >= 2) L.push('mode ' + st.mode + ' -> ' + (st.state === 2 ? 'OK' : 'ERR ' + st.res + ' blk 0x' + st.resBlk.toString(16))); $('nfcOut2').textContent = L.join('\n'); if (L.length && !quiet) log('NFC: ' + L.join(' | ')); }
 function renderNfc() {
@@ -1190,6 +1610,7 @@ function renderNfc() {
   if (NFC.regsOk) L.push('regs: ' + hex(NFC.regs));
   $('nfcOut').textContent = L.join('\n');
 }
+
 /* ===== ЗАГРУЗКА (СЛАЙДЫ И OTA) ===== */
 async function uploadData(img, mode, slot, prog) {
   const total = img.length, want = crc32(img), pages = Math.ceil(total / 256);
@@ -1209,7 +1630,7 @@ async function uploadData(img, mode, slot, prog) {
       const a0 = await expect(a => a[0] === 0x90 || (a[0] === 0xB3 && a[1] === 0x10), 20000);
       if (!connected()) throw new Error('disconnected');
       if (!a0) throw new Error('BEGIN timeout');
-      if (a0[0] === 0xB3 && a0[2] === 4) throw new Error(TT(RES_TXT[4]));
+      if (a0[0] === 0xB3 && a0[2] === 4) { dangerUntil = 0; renderDanger(); throw new Error(TT(RES_TXT[4])); }
       if (a0[1] === 0) break;
       if (a0[1] === 1 && attempt < 8) { await sleep(4000); if (stopFlag) throw new Error(connected() ? 'stopped' : 'disconnected'); continue; }
       throw new Error('BEGIN error ' + hex(a0));
@@ -1247,7 +1668,7 @@ function progPct(owner, label, p, done, total) {
   const el = Math.round((Date.now() - progT0) / 1000);
   let d = Math.round(p) + ' %' + (total ? ' · ' + fmtB(done) + ' / ' + fmtB(total) : '') + ' · ' + fmtS(el);
   if (p >= 5 && p < 100 && el >= 2) d += ' (' + TT('осталось ') + fmtS(Math.max(1, Math.round(el * (100 - p) / p))) + ')';
-  $('pst').textContent = label; $('pbar').firstChild.style.width = p + '%'; $('pdet').textContent = d; $('prog').className = 'on busy';
+  $('pst').textContent = label; $('pbar').firstChild.style.width = p + '%'; $('pdet').textContent = d; $('prog').className = 'on';
 }
 
 let upRunning = false, otaBuf = null, otaName = '', otaValid = false, otaRunning = false;
@@ -1265,6 +1686,7 @@ $('bUpload').onclick = async () => {
   const slot = +$('upSlot').value, frame = lastFrame.slice(), name = srcName || TT('картинка'), pal = curPalette().map(c => c.slice()), orient = P.orient;
   const thumbCv = idxToCanvas(lastIdx, P.simPanel ? PALETTES.panel.c : curPalette(), 240, 85);
   upRunning = true; $('bUpload').disabled = true; $('bUpStop').disabled = false; $('upRes').textContent = '';
+  let showStarted = false;
   try {
     const r = await uploadData(frame, 1, slot, f => progPct('up', TT('Загрузка в слот ') + slot, f * 100, Math.round(f * frame.length), frame.length));
     let msg = (r.ok ? TT('ГОТОВО: контрольная сумма совпала. ') : TT('ОШИБКА: контрольная сумма не совпала. ')) + r.total + TT(' байт за ') + r.dt.toFixed(1) + TT(' с = ') + (r.total / r.dt / 1024).toFixed(2) + TT(' КБ/с; повторов ') + r.retried + '.';
@@ -1274,12 +1696,21 @@ $('bUpload').onclick = async () => {
       else {
         await LIB.put({ slot, name, crc: r.crc, total: r.total, thumb: thumbCv.toDataURL('image/png'), frame: frame.buffer, pal, orient, ts: Date.now() });
         if ($('upList').checked && tag.cfg) { tag.cfg.mask |= 1 << slot; await sendCfgObj(tag.cfg); await sleep(300); }
-        await cmd([0x31]); if ($('upShow').checked) { await sleep(500); await cmd([0x32, slot]); }
+        await cmd([0x31]);
+        if ($('upShow').checked) {
+          showStarted = true;
+          progOff('up');
+          progPct('pn', TT('Экран обновляется: ') + TT('ожидание'), 2, 0, 0);
+          await sleep(400);
+          await cmd([0x32, slot]);
+          await sleep(250);
+          if (connected()) cmd([0x30]);
+        }
       }
     }
-    $('upRes').textContent = msg; $('upRes').className = 'n ' + (r.ok ? 'ok' : 'bad'); toast(r.ok ? TT('Слот ') + slot + TT(' загружен') : 'upload failed');
-  } catch (e) { $('upRes').textContent = e.message; $('upRes').className = 'n bad'; }
-  upRunning = false; progOff('up'); $('bUpStop').disabled = true; updateUpButtons(); renderSlots();
+    $('upRes').textContent = msg; $('upRes').className = 'n ' + (r.ok ? 'ok' : 'bad'); toast(r.ok ? TT('Слот ') + slot + TT(' загружен') : 'upload failed', !r.ok);
+  } catch (e) { $('upRes').textContent = e.message; $('upRes').className = 'n bad'; toast(e.message, true); }
+  upRunning = false; if (!showStarted) progOff('up'); $('bUpStop').disabled = true; updateUpButtons(); renderTiles(); renderWiz();
 };
 
 $('bOtaPick').onclick = () => $('otaFile').click();
@@ -1304,6 +1735,7 @@ $('bOtaStart').onclick = async () => {
   } catch (e) {
     $('otaRes').textContent = TT('Обновление OTA прервано: ') + e.message;
     $('otaRes').className = 'n bad';
+    toast(e.message, true);
   }
   otaRunning = false; progOff('ota'); $('bOtaStop').disabled = true; updateOtaButtons();
 };
@@ -1311,36 +1743,57 @@ $('bOtaStart').onclick = async () => {
 $('bClearLog').onclick = () => { logEl.textContent = ''; };
 $('bCopyLog').onclick = () => navigator.clipboard.writeText(logEl.textContent).then(() => toast(TT('Журнал скопирован')));
 
-/* ===== ЗАПУСК ===== */
-$('tabs').addEventListener('click', e => {
-  const t = e.target.dataset && e.target.dataset.t; if (!t) return;
-  for (const b of $('tabs').children) b.classList.toggle('act', b === e.target);
-  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('act', s.id === 't-' + t));
-  if (t === 'slots') renderSlots();
-});
-buildControls(); buildPresets(); fillSelects(); buildCfgUi(); writeCtls(); renderSlots();
-LIB.open().then(renderSlots);
-window.__gs = { P, convert, buildFrame, frameToIdx, crc32, setSource, get lastIdx() { return lastIdx; }, get lastFrame() { return lastFrame; }, tag, LIB, handle, demoImage };
+/* ===== МАСТЕР ПЕРВОГО ЗАПУСКА И ЗАПУСК ===== */
+function renderWiz() {
+  const hidden = !!lsGet('gs.wizHidden', false);
+  $('wizDet').hidden = hidden;
+  if (hidden) return;
+  const s1 = connected();
+  const s2 = s1 && !!tag.hw[0] && !fwMismatch;
+  const s3 = tag.slots.some(x => x && x.show);
+  const s4 = !!(tag.st && (tag.st.src === 2 || tag.st.count > 1));
+  const s5 = !!(tag.cfg && tag.cfg.enabled && s3);
+  const done = [s1, s2, s3, s4, s5];
+  const firstPending = done.indexOf(false);
+  for (let i = 0; i < 5; i++) {
+    const el = $('wiz' + (i + 1)), isDone = done[i], isAct = i === firstPending;
+    el.className = 'wiz-step' + (isDone ? ' done' : isAct ? ' act' : '');
+    el.firstChild.textContent = isDone ? '✓' : isAct ? '▶' : '○';
+  }
+}
+$('bWizHide').onclick = () => { lsSet('gs.wizHidden', true); renderWiz(); };
+$('bWizShow').onclick = () => { lsSet('gs.wizHidden', false); $('wizDet').open = true; renderWiz(); $('wizDet').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+
+function renderHint() {
+  const h = $('hint');
+  if (!navigator.bluetooth) {
+    h.hidden = false; h.className = 'banner warn';
+    h.innerHTML = lang === 'en'
+      ? '<b>Web Bluetooth is not available in this browser.</b> Image conversion works here, but uploading to the tag requires <b>Chrome</b> on Android/Windows/macOS/Linux, or the <b>Bluefy</b> browser on iPhone/iPad.'
+      : '<b>Web Bluetooth недоступен в этом браузере.</b> Конвертер работает здесь, но для загрузки в метку нужен <b>Chrome</b> (Android или ПК) по HTTPS, а на iPhone/iPad — браузер <b>Bluefy</b>.';
+    return;
+  }
+  h.className = 'banner';
+  h.hidden = connected();
+}
 
 function applyLang() {
-  document.documentElement.lang = lang; $('bLang').textContent = lang === 'ru' ? 'EN' : 'RU';
+  document.documentElement.lang = lang;
+  $('bLang').textContent = lang === 'ru' ? '🌐 EN' : '🌐 RU';
   i18nNode(document.body);
   const keep = { cInt: $('cInt').value, cTx: $('cTx').value };
   try { buildControls(); buildPresets(); writeCtls(); } catch (e) {}
-  try { const up = $('upSlot'); for (let s = 1; s <= 10; s++) if (up.options[s - 1]) up.options[s - 1].text = TT('слот ') + s; } catch (e) {}
   try { buildCfgUi(); $('cInt').value = keep.cInt; $('cTx').value = keep.cTx; fillCfg(); } catch (e) {}
-  try { renderSlots(); renderTag(); renderSlideInfo(); renderHw(); setConn(connected()); nfcButtons(); } catch (e) {}
+  try { renderTiles(); renderTag(); renderSlideInfo(); renderHw(); renderWarn(); setConn(connected()); nfcKindUi(); renderWiz(); } catch (e) {}
 }
 $('bLang').onclick = () => { lang = lang === 'ru' ? 'en' : 'ru'; lsSet('gs.lang', lang); applyLang(); };
-applyLang();
 
-if (!navigator.bluetooth) {
-  $('hint').hidden = false;
-  $('hint').classList.add('warn');
-  $('hint').innerHTML = lang === 'en'
-    ? '<b>Web Bluetooth is not available in this browser.</b> Image conversion works here, but uploading to the tag requires <b>Chrome</b> on Android/Windows/macOS/Linux, or the <b>Bluefy</b> browser on iPhone/iPad.'
-    : '<b>Web Bluetooth недоступен в этом браузере.</b> Конвертер работает здесь, но для загрузки в метку нужен <b>Chrome</b> (Android или ПК) по HTTPS, а на iPhone/iPad — браузер <b>Bluefy</b>.';
-}
+buildControls(); buildPresets(); buildCfgUi(); writeCtls();
+LIB.open().then(() => { renderTiles(); if (LIB.mem.size > 0 && !src) $('convCard').hidden = true; });
+applyLang();
+if (!lsGet('gs.wizHidden', false)) $('wizDet').open = true;
+
+window.__gs = { P, convert, buildFrame, frameToIdx, crc32, setSource, get lastIdx() { return lastIdx; }, get lastFrame() { return lastFrame; }, tag, LIB, handle, demoImage };
 
 (() => {
   let ev = null;
