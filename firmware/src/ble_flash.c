@@ -121,6 +121,8 @@ void fl_init(void)
   fl_done = false;
   cmd0(0xAB);                        // release from deep power-down (harmless otherwise); the first JEDEC read after power-up was 00 00 00
   wait_us(60);
+  fl_start_info();
+  fl_done = false;
 }
 
 bool fl_busy(void) { return st != S_IDLE; }

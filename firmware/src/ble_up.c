@@ -118,10 +118,18 @@ static void page_done(uint32_t page)
 
 static void page_fail(uint32_t page)
 {
-  uint8_t r[4] = { 0x92, (uint8_t)page, (uint8_t)(page >> 8), 2 };
+  uint8_t r[10] = {
+    0x92, (uint8_t)page, (uint8_t)(page >> 8), 2,
+    u.mode == 1 ? fl_res.result : 0,
+    u.mode == 1 ? fl_res.sr1_wel : 0,
+    u.mode == 1 ? fl_res.sr1_first : 0,
+    u.mode == 1 ? fl_res.sr1_last : 0,
+    u.mode == 1 ? (uint8_t)fl_res.nonff : 0,
+    u.mode == 1 ? (uint8_t)(fl_res.nonff >> 8) : 0
+  };
   u.fs = F_ERR;
   if (u.mode == 1) fl_set_range(FL_TEST_LO, FL_TEST_END);
-  att_notify(r, 4);
+  att_notify(r, 10);
 }
 
 static void commit_poll(void)
@@ -339,7 +347,12 @@ void up_poll(void)
             if (fl_res.result != FLR_OK) {
               u.fs = F_ERR;
               fl_set_range(FL_TEST_LO, FL_TEST_END);
-              uint8_t r[3] = { 0x90, 4, 1 }; att_notify(r, 3); begin_ack_due = false; break;
+              uint8_t r[9] = {
+                0x90, 4, 1,
+                fl_res.result, fl_res.sr1_wel, fl_res.sr1_first, fl_res.sr1_last,
+                (uint8_t)fl_res.nonff, (uint8_t)(fl_res.nonff >> 8)
+              };
+              att_notify(r, 9); begin_ack_due = false; break;
             }
             u.es++;
           }
