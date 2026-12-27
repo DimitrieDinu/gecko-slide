@@ -33,7 +33,8 @@ void fl_init(void);                                  // pins; called on every ne
 void fl_set_range(uint32_t lo, uint32_t hi);           // addresses where erase/program are allowed (default: test area)
 bool fl_busy(void);                                  // an operation is running
 void fl_poll(void);                                  // main loop: advances the running operation when the radio leaves enough time
-bool fl_start_info(void);                            // JEDEC id + status registers -> fl_result_t
+bool fl_start_info(void);
+void fl_diag(uint32_t addr, uint8_t out[12]);                            // JEDEC id + status registers -> fl_result_t
 bool fl_start_erase(uint32_t addr);                  // 4 KiB sector; busy time and status register samples are recorded
 bool fl_start_program(uint32_t addr, const uint8_t *data);   // one 256 byte page (page aligned), verified by reading back
 bool fl_start_scan(uint32_t addr);                   // read-only: count bytes != FF in the 4 KiB sector

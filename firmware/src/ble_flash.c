@@ -16,8 +16,8 @@
 #define MISO_PORT 0
 #define MISO_PIN  4
 
-#define SLICE_PAGE_US  5500u
-#define SLICE_READ_US  5500u
+#define SLICE_PAGE_US  2600u           // radio-free time needed to program or read one page in one go (bit-banged)
+#define SLICE_READ_US  2600u
 #define BUSY_TMO_US    3000000u        // sector erase of this chip takes about 45 ms typically, 400 ms at most
 
 #define DEMCR      (*(volatile uint32_t *)0xE000EDFCu)
@@ -57,8 +57,8 @@ static void dwt_init(void)
   use_dwt = (DWT_CYCCNT != a);
   uint32_t mhz = SystemCoreClock / 1000000u;
   if (mhz == 0) mhz = 38u;
-  half_cycles = mhz;                   // ~1 us half period (~500 kHz SPI)
-  if (half_cycles < 24u) half_cycles = 24u;
+  half_cycles = mhz / 2u;              // ~500 ns half period (~1 MHz SPI regardless of compiler optimization)
+  if (half_cycles < 12u) half_cycles = 12u;
 }
 
 static inline void dly(void)
@@ -95,8 +95,8 @@ static uint32_t rbyte(void)
   return v;
 }
 
-static inline void cs_low(void) { pin_clr(CS_PORT, CS_PIN); dly(); }
-static inline void cs_high(void) { dly(); pin_set(CS_PORT, CS_PIN); dly(); dly(); }
+static inline void cs_low(void) { pin_clr(CS_PORT, CS_PIN); }
+static inline void cs_high(void) { pin_set(CS_PORT, CS_PIN); dly(); dly(); }
 
 static void cmd0(uint32_t c) { cs_low(); wbyte(c); cs_high(); }
 static uint32_t rd_reg(uint32_t c) { cs_low(); wbyte(c); uint32_t v = rbyte(); cs_high(); return v; }
@@ -272,4 +272,39 @@ bool fl_read_page(uint32_t addr, uint8_t *buf, uint32_t n)
   for (uint32_t i = 0; i < n; i++) buf[i] = (uint8_t)rbyte();
   cs_high();
   return true;
+}
+
+void fl_diag(uint32_t addr, uint8_t out[12]);
+void fl_diag(uint32_t addr, uint8_t out[12])
+{
+  uint32_t sv = half_cycles;
+  cmd0(0xAB);
+  wait_us(60);
+  cs_low(); wbyte(0x9F);
+  out[0] = (uint8_t)rbyte();
+  out[1] = (uint8_t)rbyte();
+  out[2] = (uint8_t)rbyte();
+  cs_high();
+  out[3] = (uint8_t)((use_dwt ? 0x80u : 0u) | (sv & 0x7Fu));
+
+  uint32_t p = __get_PRIMASK();
+  __disable_irq();
+  cmd0(0x06);
+  out[4] = (uint8_t)rd_reg(0x05);
+  cs_low(); wbyte(0x02); addr3(addr); wbyte(0x55); cs_high();
+  out[5] = (uint8_t)rd_reg(0x05);
+  if (!p) __enable_irq();
+  wait_us(5000);
+  out[6] = (uint8_t)rd_reg(0x05);
+  cs_low(); wbyte(0x03); addr3(addr); out[7] = (uint8_t)rbyte(); cs_high();
+
+  half_cycles = 76u;
+  cmd0(0x06);
+  out[8] = (uint8_t)rd_reg(0x05);
+  cs_low(); wbyte(0x02); addr3(addr + 1u); wbyte(0xAA); cs_high();
+  out[9] = (uint8_t)rd_reg(0x05);
+  wait_us(5000);
+  cs_low(); wbyte(0x03); addr3(addr + 1u); out[10] = (uint8_t)rbyte(); cs_high();
+  out[11] = (uint8_t)rd_reg(0x05);
+  half_cycles = sv;
 }

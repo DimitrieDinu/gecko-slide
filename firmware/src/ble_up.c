@@ -9,6 +9,8 @@
 #include "ble_ota.h"
 #include "ble_ll.h"
 
+void fl_diag(uint32_t addr, uint8_t out[12]);
+
 #define PAGE   256u
 #define CHUNK  16u
 #define WIN    8u                 // pages buffered at once (2 KiB of RAM)
@@ -119,22 +121,16 @@ static void page_done(uint32_t page)
 static void page_fail(uint32_t page)
 {
   uint8_t res = fl_res.result, wel = fl_res.sr1_wel, fir = fl_res.sr1_first, lst = fl_res.sr1_last;
-  uint32_t nf = fl_res.nonff;
-  uint8_t sr1 = 0, sr2 = 0, sr3 = 0;
-  if (u.mode == 1 && !fl_busy()) {
-    fl_start_info();
-    fl_done = false;
-    sr1 = fl_res.sr1_last; sr2 = fl_res.sr2; sr3 = fl_res.sr3;
+  uint8_t r[20];
+  memset(r, 0, sizeof(r));
+  r[0] = 0x92; r[1] = (uint8_t)page; r[2] = (uint8_t)(page >> 8); r[3] = 2;
+  if (u.mode == 1) {
+    r[4] = res; r[5] = wel; r[6] = fir; r[7] = lst;
+    if (!fl_busy()) fl_diag(u.base + page * PAGE, r + 8);
   }
-  uint8_t r[13] = {
-    0x92, (uint8_t)page, (uint8_t)(page >> 8), 2,
-    u.mode == 1 ? res : 0, u.mode == 1 ? wel : 0, u.mode == 1 ? fir : 0, u.mode == 1 ? lst : 0,
-    u.mode == 1 ? (uint8_t)nf : 0, u.mode == 1 ? (uint8_t)(nf >> 8) : 0,
-    sr1, sr2, sr3
-  };
   u.fs = F_ERR;
   if (u.mode == 1) fl_set_range(FL_TEST_LO, FL_TEST_END);
-  att_notify(r, 13);
+  att_notify(r, 20);
 }
 
 static void commit_poll(void)
@@ -350,14 +346,15 @@ void up_poll(void)
           if (fl_done) {
             fl_done = false; u.er_run = false;
             if (fl_res.result != FLR_OK) {
+              uint8_t res = fl_res.result, wel = fl_res.sr1_wel, fir = fl_res.sr1_first, lst = fl_res.sr1_last;
+              uint8_t r[19];
+              memset(r, 0, sizeof(r));
+              r[0] = 0x90; r[1] = 4; r[2] = 1;
+              r[3] = res; r[4] = wel; r[5] = fir; r[6] = lst;
+              fl_diag(u.base, r + 7);
               u.fs = F_ERR;
               fl_set_range(FL_TEST_LO, FL_TEST_END);
-              uint8_t r[9] = {
-                0x90, 4, 1,
-                fl_res.result, fl_res.sr1_wel, fl_res.sr1_first, fl_res.sr1_last,
-                (uint8_t)fl_res.nonff, (uint8_t)(fl_res.nonff >> 8)
-              };
-              att_notify(r, 9); begin_ack_due = false; break;
+              att_notify(r, 19); begin_ack_due = false; break;
             }
             u.es++;
           }
