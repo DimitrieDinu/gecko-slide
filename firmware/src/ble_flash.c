@@ -16,8 +16,8 @@
 #define MISO_PORT 0
 #define MISO_PIN  4
 
-#define SLICE_PAGE_US  2600u           // radio-free time needed to program or read one page in one go (bit-banged)
-#define SLICE_READ_US  2600u
+#define SLICE_PAGE_US  5500u
+#define SLICE_READ_US  5500u
 #define BUSY_TMO_US    3000000u        // sector erase of this chip takes about 45 ms typically, 400 ms at most
 
 #define DEMCR      (*(volatile uint32_t *)0xE000EDFCu)
@@ -57,8 +57,8 @@ static void dwt_init(void)
   use_dwt = (DWT_CYCCNT != a);
   uint32_t mhz = SystemCoreClock / 1000000u;
   if (mhz == 0) mhz = 38u;
-  half_cycles = mhz / 2u;              // ~500 ns half period (~1 MHz SPI regardless of compiler optimization)
-  if (half_cycles < 12u) half_cycles = 12u;
+  half_cycles = mhz;                   // ~1 us half period (~500 kHz SPI)
+  if (half_cycles < 24u) half_cycles = 24u;
 }
 
 static inline void dly(void)
@@ -95,8 +95,8 @@ static uint32_t rbyte(void)
   return v;
 }
 
-static inline void cs_low(void) { pin_clr(CS_PORT, CS_PIN); }
-static inline void cs_high(void) { pin_set(CS_PORT, CS_PIN); dly(); dly(); }
+static inline void cs_low(void) { pin_clr(CS_PORT, CS_PIN); dly(); }
+static inline void cs_high(void) { dly(); pin_set(CS_PORT, CS_PIN); dly(); dly(); }
 
 static void cmd0(uint32_t c) { cs_low(); wbyte(c); cs_high(); }
 static uint32_t rd_reg(uint32_t c) { cs_low(); wbyte(c); uint32_t v = rbyte(); cs_high(); return v; }
