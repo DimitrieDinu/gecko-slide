@@ -1177,7 +1177,14 @@ async function expect(pred, ms) {
     await wait(left);
   }
 }
-async function send(arr, resp) { const v = new Uint8Array(arr); if (resp) await rx.writeValueWithResponse(v); else await rx.writeValueWithoutResponse(v); }
+let gattChain = Promise.resolve();
+function send(arr, resp) {
+  const v = new Uint8Array(arr);
+  const run = () => resp ? rx.writeValueWithResponse(v) : rx.writeValueWithoutResponse(v);
+  const p = gattChain.then(run, run);
+  gattChain = p.catch(() => {});
+  return p;
+}
 async function sendRetry(arr, resp) {
   for (let i = 0; i < 5; i++) { try { await send(arr, resp); return; } catch (e) { await sleep(20 * (i + 1)); } }
   await send(arr, resp);
@@ -1295,7 +1302,7 @@ async function connect() {
   if (!navigator.bluetooth) { toast(TT('Web Bluetooth недоступен в этом браузере'), true); return; }
   const all = $('cAllDev').checked;
   try {
-    const nextDev = await navigator.bluetooth.requestDevice(all ? { acceptAllDevices: true, optionalServices: [SVC] } : { filters: [{ namePrefix: 'V300' }], optionalServices: [SVC] });
+    const nextDev = await navigator.bluetooth.requestDevice(all ? { acceptAllDevices: true, optionalServices: [SVC] } : { filters: [{ namePrefix: 'Gecko' }, { namePrefix: 'V300' }], optionalServices: [SVC] });
     if (dev && dev !== nextDev) dev.removeEventListener('gattserverdisconnected', onDisc);
     dev = nextDev;
     dev.removeEventListener('gattserverdisconnected', onDisc);
@@ -1856,6 +1863,7 @@ async function uploadData(img, mode, slot, prog) {
       const a0 = await expect(a => a[0] === 0x90 || (a[0] === 0xB3 && a[1] === 0x10), 20000);
       if (!connected()) throw new Error(TT('отключено'));
       if (!a0) throw new Error('BEGIN timeout');
+      log('BEGIN rx: ' + hex(a0));
       if (a0[0] === 0xB3) {
         if (a0[2] === 4) { dangerUntil = 0; renderDanger(); }
         throw new Error(RES_TXT[a0[2]] ? TT(RES_TXT[a0[2]]) : ('BEGIN error ' + hex(a0)));
@@ -1875,7 +1883,7 @@ async function uploadData(img, mode, slot, prog) {
       const p = a[1] | a[2] << 8;
       if (a[0] === 0x92 && a[3] === 0) { if (p === base) { base++; lastProgress = performance.now(); } }
       else if (a[0] === 0x92 && a[3] === 1) { base = sent = (a[4] | a[5] << 8); }
-      else if (a[0] === 0x92) throw new Error('write error at page ' + p);
+      else if (a[0] === 0x92) throw new Error('write error at page ' + p + ': ' + hex(a));
       else { retried++; await sendPage(p, a[3] | a[4] << 8); }
       if (prog) prog(base / pages);
     }
