@@ -2,7 +2,7 @@
 
 Firmware and control page for the SES-imagotag V300 5.9" BWRY GU510, a four-colour (black, white, yellow, red) e-paper shelf tag built around an EFR32FG22. The tag keeps up to 10 pictures in its external flash, shows them as a slideshow and is controlled from a phone or PC over Bluetooth LE with a web page (Web Bluetooth). Fail-safe OTA bootloader, no cloud, no gateway.
 
-> **Project pages:** [Hackaday.io](https://hackaday.io/project/207941-gecko-slide-open-firmware-for-ses-v300-59-bwry) | [Hackster.io](https://www.hackster.io/steanlab/gecko-slide-open-firmware-for-ses-v300-5-9-bwry-82dd8f) |
+> **Links:** [Web Control Page (PWA)](https://steanlab.github.io/gecko-slide/) | [Releases](https://github.com/steanlab/gecko-slide/releases) | [Hackaday.io](https://hackaday.io/project/207941-gecko-slide-open-firmware-for-ses-v300-59-bwry) | [Hackster.io](https://www.hackster.io/steanlab/gecko-slide-open-firmware-for-ses-v300-5-9-bwry-82dd8f)
 
 <img src="docs/images/gecko-slide.jpg" alt="SES-imagotag V300 (GU510, EDG3-0590A) tag running Gecko Slide firmware" width="100%">
 
@@ -16,6 +16,17 @@ Firmware and control page for the SES-imagotag V300 5.9" BWRY GU510, a four-colo
 - Battery monitor (five CR2450 in parallel), panel temperature from the panel's own sensor (chip sensor as fallback) and optional deep sleep (EM2).
 
 https://github.com/user-attachments/assets/186bc194-f564-40d1-857a-5786471e9222
+
+## Related projects
+
+Standalone browser-controlled BWRY e-paper projects for other electronic shelf labels:
+
+| Project | Target tags | SoC | Display | Highlights | Source / Licence |
+|---|---|---|---|---|---|
+| **gecko-slide** (this repo) | SES-imagotag V300 (`GU510`, `EDG3-0590A`) | Silicon Labs `EFR32FG22` | 5.9" `720 x 256` BWRY | Bare-metal BLE LL on RAIL, 10 slots, A/B OTA, NFC R/W & wake | Open source (`GPL-3.0`) |
+| [pin16](https://github.com/steanlab/pin16) | Solum `EL016F5W4C`, `EL016F6W4A`, `EL022F5C4C` | Silicon Labs `EFR32BG22` | 1.6" `200 x 200`, 2.2" `160 x 296` BWRY | Up to 32 compressed slots, OTA, NFC write, OpenDisplay, BTHome | Open source (`GPL-3.0`) |
+| [badge437](https://github.com/steanlab/badge437) | Hanshow Nebular Pro `437Q-N` | Telink `TLSR8258` | 4.37" `480 x 176` BWRY | Up to 24 slots, 8-colour dithering, OTA with rollback, OpenDisplay | Binaries & PWA (personal use) |
+| [badge154](https://github.com/steanlab/badge154) | Hanshow Nebular `154` (Pro, Plus, `154R-N`) | Telink `TLSR8359` | 1.54" `200 x 200` BWRY | Up to 98 compressed blocks, NFC tap next slide, hardware report | Binaries & `MIT` docs/PWA |
 
 ## Repository
 
@@ -32,19 +43,19 @@ https://github.com/user-attachments/assets/186bc194-f564-40d1-857a-5786471e9222
 | `docs/FACTORY_TAG.md` | first install on a factory (debug-locked) tag |
 | `tools/` | `ble_probe.py` (flash the image and read diagnostics over SWD), `v300_unlock.py` (remove the debug lock), `make_splash.py`, `ll_sim.py` |
 | `tests/host/` | host tests of the firmware modules (`acc`, `batt`, `nfc`, `panel`, `slide`, `up`) |
-| `.github/workflows/build.yml`, `Dockerfile` | build |
+| `.github/workflows/build.yml`, `Dockerfile` | build and release workflow |
 
 ## Build
 
-GitHub Actions (`.github/workflows/build.yml`) builds with Gecko SDK 4.4.1 and publishes versioned artifacts under `gecko-slide-v<major>.<minor>.<run>`: `gecko-slide-boot-v*.bin` (bootloader), `gecko-slide-v*.bin` (OTA application image) and `gecko-slide-full-v*.bin` (combined SWD image starting at address `0x00000`). No local toolchain is needed.
+GitHub Actions (`.github/workflows/build.yml`) builds with Gecko SDK 4.4.1. Branch pushes publish development artifacts (`v<major>.<minor>.<patch>-dev.<run>`), while version tags (`v*`) create a GitHub Release with `gecko-slide-full-v*.bin` (combined SWD image starting at `0x00000`), `gecko-slide-v*.bin` (OTA application image) and `SHA256SUMS.txt`. No local toolchain is needed.
 
 ## Flash
 
-With a CMSIS-DAP debug probe on SWD and `pyocd`, flash the combined image to address `0x00000`:
+Download `gecko-slide-full-v*.bin` from [Releases](https://github.com/steanlab/gecko-slide/releases). Remove the CR2450 batteries before connecting a 3.3 V CMSIS-DAP debug probe to the SWD pads, then flash the combined image to address `0x00000` with `pyocd`:
 
-    python tools/ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash gecko-slide-full-v2.0.x.bin --watch
+    python tools/ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash gecko-slide-full-v2.0.0-rc1.bin --watch
 
-For subsequent wireless updates from the control page, use the OTA image `gecko-slide-v2.0.x.bin` instead.
+For subsequent wireless updates from the control page, use the OTA image `gecko-slide-v*.bin` instead.
 
 A factory tag is debug-locked: follow `docs/FACTORY_TAG.md` first.
 
@@ -54,7 +65,7 @@ Host tests in `tests/host/` (`acc_host_test.c`, `batt_host_test.c`, `nfc_host_te
 
 ## Status
 
-Slideshow, upload, NFC window, battery and panel update are used on a real tag. The unlock script, fail-safe OTA bootloader and deep sleep (EM2) are new and should be verified carefully on hardware.
+Slideshow, upload, NFC window, battery and panel update are used on a real tag. The unlock script, fail-safe OTA bootloader and deep sleep (EM2) are release-candidate features being verified on hardware.
 
 ## Licence
 
