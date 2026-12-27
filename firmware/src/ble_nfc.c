@@ -8,6 +8,7 @@
 #define ADDR          0x55u
 #define HALF_US       5u            // half a clock period: about 60 kHz
 #define STRETCH_US    8000u         // the chip holds SCL low while its EEPROM stores a block (~4 ms)
+#define EEPROM_WR_US  6000u         // NXP NT3H2111 datasheet Sec 9.2: wait >= 4.5 ms after STOP before next I2C command
 #define PWRDN_US      200000u       // supply off before a write, to reset the chip
 #define PWRUP_US      30000u        // after the supply is switched on
 #define PACE_US       1000u
@@ -17,6 +18,7 @@
 #define TAP_RETRY_US  5000000u
 #define ACK_POLL_MAX  100u          // 100 ms: a block write takes about 4 ms
 #define WRITE_RETRY_MAX 40u         // a refused write is tried again every 50 ms (2 s)
+#define READ_RETRY_MAX  10u         // retries for post-write verification read
 
 // the three pins: PC5 supply (port 2, pin 5), PD2 SDA and PD3 SCL (port 3, pins 2 and 3)
 #define PWR_P 2
@@ -388,12 +390,18 @@ static bool job_write(void)
       fail_op(NFC_R_NOACK, blk); return true;
     }
     sub = 1; ackn = 0; wretry = 0;
+    nf_next = RAIL_GetTime() + EEPROM_WR_US;
+    return false;
   } else if (sub == 1) {
-    if (ack_poll()) sub = 2; else if (++ackn >= ACK_POLL_MAX) fail_op(NFC_R_GONE, blk);
+    if (ack_poll()) { sub = 2; wretry = 0; }
+    else if (++ackn >= ACK_POLL_MAX) fail_op(NFC_R_GONE, blk);
   } else {
-    if (!read_block(blk, tmp)) { fail_op(NFC_R_NOACK, blk); return true; }
+    if (!read_block(blk, tmp)) {
+      if (++wretry < READ_RETRY_MAX) { nf_next = RAIL_GetTime() + 5000u; return false; }
+      fail_op(NFC_R_NOACK, blk); return true;
+    }
     if (memcmp(tmp, wbuf[step], 16) != 0) { fail_op(NFC_R_VERIFY, blk); return true; }
-    sub = 0; step++;
+    sub = 0; wretry = 0; step++;
     if (step >= wn) finish(2);
   }
   return true;
@@ -415,12 +423,17 @@ static bool job_unlock(void)
         if (++wretry < WRITE_RETRY_MAX) { nf_next = RAIL_GetTime() + 50000u; return false; }
         fail_op(NFC_R_NOACK, 0x00); return true;
       }
-      step = 2; ackn = 0; wretry = 0; break;
-    case 2: if (ack_poll()) step = 3; else if (++ackn >= ACK_POLL_MAX) fail_op(NFC_R_GONE, 0x00); break;
+      step = 2; ackn = 0; wretry = 0;
+      nf_next = RAIL_GetTime() + EEPROM_WR_US;
+      return false;
+    case 2: if (ack_poll()) { step = 3; wretry = 0; } else if (++ackn >= ACK_POLL_MAX) fail_op(NFC_R_GONE, 0x00); break;
     case 3:
-      if (!read_block(0x00, tmp)) { fail_op(NFC_R_GONE, 0x00); return true; }
+      if (!read_block(0x00, tmp)) {
+        if (++wretry < READ_RETRY_MAX) { nf_next = RAIL_GetTime() + 5000u; return false; }
+        fail_op(NFC_R_GONE, 0x00); return true;
+      }
       if (tmp[10] != 0 || tmp[11] != 0 || tmp[12] != ub0[12] || tmp[13] != ub0[13] || tmp[14] != ub0[14]) { fail_op(NFC_R_VERIFY, 0x00); return true; }
-      step = 4; break;
+      step = 4; wretry = 0; break;
     case 4:
       if (!read_block(0x38, ub38)) { fail_op(NFC_R_NOACK, 0x38); return true; }
       ub38[8] = 0x00; ub38[9] = 0x00; ub38[10] = 0x00;
@@ -430,10 +443,15 @@ static bool job_unlock(void)
         if (++wretry < WRITE_RETRY_MAX) { nf_next = RAIL_GetTime() + 50000u; return false; }
         fail_op(NFC_R_NOACK, 0x38); return true;
       }
-      step = 6; ackn = 0; wretry = 0; break;
-    case 6: if (ack_poll()) step = 7; else if (++ackn >= ACK_POLL_MAX) fail_op(NFC_R_GONE, 0x38); break;
+      step = 6; ackn = 0; wretry = 0;
+      nf_next = RAIL_GetTime() + EEPROM_WR_US;
+      return false;
+    case 6: if (ack_poll()) { step = 7; wretry = 0; } else if (++ackn >= ACK_POLL_MAX) fail_op(NFC_R_GONE, 0x38); break;
     default:
-      if (!read_block(0x38, tmp)) { fail_op(NFC_R_NOACK, 0x38); return true; }
+      if (!read_block(0x38, tmp)) {
+        if (++wretry < READ_RETRY_MAX) { nf_next = RAIL_GetTime() + 5000u; return false; }
+        fail_op(NFC_R_NOACK, 0x38); return true;
+      }
       if (tmp[8] != 0 || tmp[9] != 0 || tmp[10] != 0) { fail_op(NFC_R_VERIFY, 0x38); return true; }
       finish(2);
       break;
