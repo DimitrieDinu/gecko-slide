@@ -3,6 +3,7 @@
 Firmware and control page for the SES-imagotag V300 5.9" BWRY GU510, a four-colour (black, white, yellow, red) e-paper shelf tag built around an EFR32FG22. The tag keeps up to 10 pictures in its external flash, shows them as a slideshow and is controlled from a phone or PC over Bluetooth LE with a web page (Web Bluetooth). Fail-safe OTA bootloader, no cloud, no gateway.
 
 > **Links:** [Web Control Page (PWA)](https://steanlab.github.io/gecko-slide/) | [Releases](https://github.com/steanlab/gecko-slide/releases) | [Hackaday.io](https://hackaday.io/project/207941-gecko-slide-open-firmware-for-ses-v300-59-bwry) | [Hackster.io](https://www.hackster.io/steanlab/gecko-slide-open-firmware-for-ses-v300-5-9-bwry-82dd8f)
+> Looking for Home Assistant or Zigbee instead of standalone BLE? Check out [thmgpl/imagotag-v300-zigbee](https://github.com/thmgpl/imagotag-v300-zigbee).
 
 <img src="docs/images/gecko-slide.jpg" alt="SES-imagotag V300 (GU510, EDG3-0590A) tag running Gecko Slide firmware" width="100%">
 
@@ -28,6 +29,12 @@ Standalone browser-controlled BWRY e-paper projects for other electronic shelf l
 | [badge437](https://github.com/steanlab/badge437) | Hanshow Nebular Pro `437Q-N` | Telink `TLSR8258` | 4.37" `480 x 176` BWRY | Up to 24 slots, 8-colour dithering, OTA with rollback, OpenDisplay | Binaries & PWA (personal use) |
 | [badge154](https://github.com/steanlab/badge154) | Hanshow Nebular `154` (Pro, Plus, `154R-N`) | Telink `TLSR8359` | 1.54" `200 x 200` BWRY | Up to 98 compressed blocks, NFC tap next slide, hardware report | Binaries & `MIT` docs/PWA |
 
+### Other SES-imagotag V300 projects
+
+If you want a smart-home / Home Assistant dashboard over Zigbee instead of a standalone BLE picture frame, take a look at [imagotag-v300-zigbee](https://github.com/thmgpl/imagotag-v300-zigbee) by thmgpl. It runs a Rust Zigbee firmware on the same V300 (GU510) hardware for Zigbee2MQTT and builds on our hardware notes and ZBee437 conventions.
+
+This project also benefited from [imagotag-v300-esp32](https://github.com/thmgpl/imagotag-v300-esp32), an earlier ESP32 adaptation for the RFRTX035B glass whose display SPI pinout notes helped during initial V300 bring-up.
+
 ## Repository
 
 | Path | Content |
@@ -44,6 +51,7 @@ Standalone browser-controlled BWRY e-paper projects for other electronic shelf l
 | `tools/` | `ble_probe.py` (flash the image and read diagnostics over SWD), `v300_unlock.py` (remove the debug lock), `make_splash.py`, `ll_sim.py` |
 | `tests/host/` | host tests of the firmware modules (`acc`, `batt`, `nfc`, `panel`, `slide`, `up`) |
 | `.github/workflows/build.yml`, `Dockerfile` | build and release workflow |
+| `hardware/` | 3D-printable 5-point pogo-pin fixture for solderless SWD unlocking and flashing |
 
 ## Build
 
@@ -51,7 +59,7 @@ GitHub Actions (`.github/workflows/build.yml`) builds with Gecko SDK 4.4.1. Bran
 
 ## Flash
 
-Download `gecko-slide-full-v*.bin` from [Releases](https://github.com/steanlab/gecko-slide/releases). Remove the CR2450 batteries before connecting a 3.3 V CMSIS-DAP debug probe to the SWD pads, then flash the combined image to address `0x00000` with `pyocd`:
+Remove the CR2450 batteries before connecting a 3.3 V CMSIS-DAP debug probe to the SWD pads (either by soldering wires or using the 3D-printable pogo-pin fixture in `hardware/`), then flash the combined image to address `0x00000` with `pyocd`:
 
     python tools/ble_probe.py --pack ./SiliconLabs.GeckoPlatform_EFR32FG22_DFP.2025.12.1.pack --flash gecko-slide-full-v2.0.0-rc1.bin --watch
 
