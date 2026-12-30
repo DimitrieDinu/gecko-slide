@@ -77,7 +77,7 @@ Slideshow, upload, NFC window, battery and panel update are used on a real tag. 
 
 ## Press & Media
 
-Read more about the Gecko Slide project on [LockerGnome](https://lockergnome.com/gecko-slide-ses-imagotag-v300-bluetooth-epaper-slideshow/) 
+Read more about the Gecko Slide project on [LockerGnome](https://lockergnome.com/gecko-slide-ses-imagotag-v300-bluetooth-epaper-slideshow/) and [Foro 3D](https://foro3d.com/2026/diciembre/siarhei-besarab-convierte-la-etiqueta-ses-imagotag-v300-en-un-marco-de.html)
 
 ## Licence
 
