@@ -75,6 +75,10 @@ Host tests in `tests/host/` (`acc_host_test.c`, `batt_host_test.c`, `nfc_host_te
 
 Slideshow, upload, NFC window, battery and panel update are used on a real tag. The unlock script, fail-safe OTA bootloader and deep sleep (EM2) are release-candidate features being verified on hardware.
 
+## Press & Media
+
+Read more about the Gecko Slide project on [LockerGnome](https://lockergnome.com/gecko-slide-ses-imagotag-v300-bluetooth-epaper-slideshow/) 
+
 ## Licence
 
 Copyright (c) 2026 Siarhei Besarab (steanlab). Source code, page and documents: GNU GPL version 3 or later, see `LICENSE`. A separate commercial licence is available on request (contact steanlab on GitHub). Builds of this code contain parts of the Silicon Labs Gecko SDK, which keep their own licence (Silicon Labs Master Software License Agreement). The SDK itself is not part of this repository.
