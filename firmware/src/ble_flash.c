@@ -15,6 +15,8 @@
 #define MOSI_PIN  0
 #define MISO_PORT 0
 #define MISO_PIN  4
+#define PWR_PORT  0
+#define PWR_PIN   6 // PA6: Q2 P-MOSFET high-side flash power switch (active LOW) on RFRTx066A
 
 #define SLICE_PAGE_US  3200u
 #define SLICE_READ_US  3200u
@@ -114,6 +116,10 @@ void fl_init(void)
   wr_lo = FL_TEST_LO; wr_hi = FL_TEST_END;
   CMU->CLKEN0 |= CMU_CLKEN0_GPIO;
   dwt_init();
+  // Enable external SPI flash power switch (PA6 active LOW on RFRTx066A)
+  pin_clr(PWR_PORT, PWR_PIN);
+  setmode(PWR_PORT, PWR_PIN, 4);
+  wait_us(5000);
   pin_set(CS_PORT, CS_PIN);
   pin_clr(CLK_PORT, CLK_PIN);
   setmode(CS_PORT, CS_PIN, 4);

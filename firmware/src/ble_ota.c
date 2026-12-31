@@ -13,6 +13,8 @@ static bool reboot_pending;
 static uint32_t reboot_at_us;
 static bool confirmed_done;
 
+bool ota_reboot_pending(void) { return reboot_pending; }
+
 bool ota_erase_meta(void)
 {
   MSC_Init();

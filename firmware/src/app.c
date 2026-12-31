@@ -19,6 +19,7 @@
 #include "ble_nfc.h"
 #include "ble_up.h"
 #include "ble_ota.h"
+#include "ble_led.h"
 
 volatile ble_diag_t g_diag;
 
@@ -182,7 +183,9 @@ void app_init(void)
   g_diag.stage = 2;
   slide_init();            // external flash, settings, slot table, Bluetooth TX power
   { uint8_t eui[8]; sys_eui64(eui); acc_init(eui, slide_secret()); acc_open(0, ACC_BOOT_S); }     // identity needs the secret from the settings flash
-  panel_start();           // boot splash on the e-paper panel (non-blocking, about 30 s, advertising runs meanwhile)
+  led_init();
+  led_boot_sequence();
+  // panel_start() disabled for V300 3.5" (RFRTx066A) OTA shim: keep EPD power PC6 OFF until 3.5" panel driver is ready
   sys_watchdog_start();    // from here on the main loop has to run: it feeds the watchdog
 }
 
@@ -201,6 +204,19 @@ void app_process_action(void)
   slide_poll();
   ctl_poll();
   ota_poll(slide_uptime_s());
+
+  // Update RFRTx066A onboard LED status pattern
+  if (ota_reboot_pending()) {
+    led_poll(LED_MODE_OTA_REBOOT);
+  } else if (!up_idle()) {
+    led_poll(LED_MODE_TRANSFER);
+  } else if (ll_connected()) {
+    led_poll(LED_MODE_CONNECTED);
+  } else if (acc_is_open(slide_uptime_s())) {
+    led_poll(LED_MODE_ADVERTISING);
+  } else {
+    led_poll(LED_MODE_OFF);
+  }
 
   if (ll_connected()) {
     was_connected = 1;
