@@ -58,6 +58,8 @@ static uint8_t rst_err;
 static uint8_t err;
 static bool dcdc_on;
 static int img_line;
+static int cur_lines = PANEL_LINES;
+static int cur_line_bytes = PANEL_LINE_BYTES;
 static uint8_t otp[112];
 static uint32_t t_start, t_refresh;
 
@@ -288,7 +290,14 @@ static void run(void)
       uint32_t chip = (rbyte() << 8) | rbyte();
       sda_output();
       g_diag.pn_chip = chip;
-      if (chip != 0x0D04u) { fail(E_CHIP); break; }
+      if (chip != 0x0D04u && chip != 0x0B04u) { fail(E_CHIP); break; }
+      if (chip == 0x0B04u) {
+        cur_lines = 480;
+        cur_line_bytes = 58;          // 480 x 232 (2 bpp = 58 bytes/line = 27 840 B)
+      } else {
+        cur_lines = PANEL_LINES;
+        cur_line_bytes = PANEL_LINE_BYTES;
+      }
       pc_clr(DC_PIN);
       wbyte(0x90);                              // index only
       wbyte(0xA2);
@@ -374,7 +383,7 @@ static void run(void)
       }
       int n = ll_connected() ? 1 : IMG_LINES_ADV;
       uint8_t line[PANEL_LINE_BYTES];
-      while (n-- > 0 && img_line < PANEL_LINES) {
+      while (n-- > 0 && img_line < cur_lines) {
         if (!get_line(img_line, line)) {        // the flash is busy with something else: try again in the next call
           uint32_t now = RAIL_GetTime();
           if (!t_flash_wait) t_flash_wait = now | 1u;
@@ -382,11 +391,11 @@ static void run(void)
           break;
         }
         t_flash_wait = 0;
-        for (int i = 0; i < PANEL_LINE_BYTES; i++) wbyte(line[i]);
+        for (int i = 0; i < cur_line_bytes; i++) wbyte(line[i]);
         img_line++;
       }
       g_diag.pn_line = (uint32_t)img_line;
-      if (img_line >= PANEL_LINES) {
+      if (img_line >= cur_lines) {
         pc_set(CS_PIN); pc_set(DC_PIN);
         img_open = false;
         if (src == PSRC_SLOT && !rot_run && run_crc != slot_crc) g_diag.pn_crc_bad++;     // shown anyway; the number says the flash content was not what the record promised

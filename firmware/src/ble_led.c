@@ -63,9 +63,9 @@ void led_boot_sequence(void)
   };
   for (uint32_t i = 0; i < (sizeof(seq) / sizeof(seq[0])); i++) {
     led_set_mask(seq[i]);
-    wait_ms(85u);
+    wait_ms(45u);
     led_set_mask(0u);
-    wait_ms(35u);
+    wait_ms(30u);
   }
 }
 
@@ -89,15 +89,15 @@ void led_poll(led_mode_t mode)
       break;
 
     case LED_MODE_ADVERTISING:
-      // Short Blue heartbeat: 60 ms ON every 1200 ms
-      if ((dt_ms % 1200u) < 60u) {
+      // Gentle Blue heartbeat: 15 ms ON every 1500 ms
+      if ((dt_ms % 1500u) < 15u) {
         mask = LED_BLUE_BIT;
       }
       break;
 
     case LED_MODE_CONNECTED:
-      // Calm Green pulse: 120 ms ON every 2000 ms
-      if ((dt_ms % 2000u) < 120u) {
+      // Gentle Green pulse: 20 ms ON every 2500 ms
+      if ((dt_ms % 2500u) < 20u) {
         mask = LED_GREEN_BIT;
       }
       break;
