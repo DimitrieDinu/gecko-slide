@@ -576,7 +576,7 @@ function i18nNode(n) {
   }
 }
 
-const W = 480, H = 232, FRAME = 27840, SLOTS = 8, OTA_APP_ADDR = 0x06000, OTA_STAGE_ADDR = 0x22000, OTA_MAX = 114688;
+const W = 480, H = 232, LINE_BYTES = H >> 2, FRAME = W * LINE_BYTES, SLOTS = 8, OTA_APP_ADDR = 0x06000, OTA_STAGE_ADDR = 0x22000, OTA_MAX = 114688;
 const PAGE_FW_MAJOR = 2, PAGE_FW_MINOR = 0;
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -880,7 +880,7 @@ function buildFrame(idx, orient) {
   const f = new Uint8Array(FRAME);
   for (let line = 0; line < W; line++) for (let p = 0; p < H; p++) {
     const u = orient === 'left' ? line : W - 1 - line, v = orient === 'left' ? H - 1 - p : p;
-    f[line * 64 + (p >> 2)] |= idx[v * W + u] << (6 - 2 * (p & 3));
+    f[line * LINE_BYTES + (p >> 2)] |= idx[v * W + u] << (6 - 2 * (p & 3));
   }
   return f;
 }
@@ -888,7 +888,7 @@ function frameToIdx(frame, orient) {
   const idx = new Uint8Array(W * H);
   for (let line = 0; line < W; line++) for (let p = 0; p < H; p++) {
     const u = orient === 'left' ? line : W - 1 - line, v = orient === 'left' ? H - 1 - p : p;
-    idx[v * W + u] = (frame[line * 64 + (p >> 2)] >> (6 - 2 * (p & 3))) & 3;
+    idx[v * W + u] = (frame[line * LINE_BYTES + (p >> 2)] >> (6 - 2 * (p & 3))) & 3;
   }
   return idx;
 }
