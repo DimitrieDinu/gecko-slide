@@ -94,6 +94,15 @@
   .qitem img { width:100%; aspect-ratio:480/232; border-radius:6px; background:#000; image-rendering:pixelated; display:block; }
   .qitem .qhd { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:13px; }
   .qitem .qname { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .qitem .qmeta { font-size:12px; color:var(--mut); display:flex; justify-content:space-between; align-items:center; gap:6px; font-variant-numeric:tabular-nums; }
+  .qpool { margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--box); font-size:13px; display:flex; flex-direction:column; gap:6px; }
+  .qpool.bad { border-color:var(--bad); }
+  .qpool .qptext { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-variant-numeric:tabular-nums; }
+  .qpool .qbar { height:7px; background:var(--card); border:1px solid var(--line); border-radius:4px; overflow:hidden; display:flex; }
+  .qpool .qbar > i { display:block; height:100%; transition:width .2s; }
+  .qpool .qbar .qb-used { background:var(--mut); opacity:.55; }
+  .qpool .qbar .qb-new { background:var(--acc); }
+  .qpool.bad .qbar .qb-new { background:var(--bad); }
   .tile { border:1px solid var(--line); border-radius:10px; padding:9px; background:var(--card); display:flex; flex-direction:column; gap:6px; position:relative; }
   .tile.cur { border-color:var(--acc); box-shadow:0 0 0 2px color-mix(in srgb, var(--acc) 30%, transparent); }
   .tile.sel { outline:2px solid var(--acc); }
@@ -292,6 +301,7 @@
         <button id="bBatchClear" class="d" disabled>Очистить очередь</button>
       </div>
       <div class="qdrop" id="batchDrop">Перетащите сюда несколько картинок или нажмите «Выбрать картинки…» — они сконвертируются с текущими настройками редактора (режим, палитра, дизеринг). Можно также добавлять настроенные кадры из редактора кнопкой «Добавить в очередь».</div>
+      <div class="qpool" id="batchStats" hidden></div>
       <div class="qlist" id="batchList"></div>
       <div class="upbar" style="margin-top:10px">
         <div class="row">
@@ -532,7 +542,9 @@ const EN_JS = new Map([
   [' удалён (освобождено секторов: ',' deleted (freed sectors: '], ['ошибка удаления слота','slot delete error'],
   [' сек.',' sec'], ['сжато GSZ1','GSZ1 compressed'], ['без сжатия','raw'],
   [' · пул flash: свободно ',' · flash pool: free '], [' секторов (',' sectors ('], [' КиБ), слайдов: ',' KiB), slides: '],
-  ['Динамический пул flash (до ','Dynamic flash pool (up to '], [' слотов, сжатие GSZ1): свободно ',' slots, GSZ1 compression): free '], [' КиБ).',' KiB).']
+  ['Динамический пул flash (до ','Dynamic flash pool (up to '], [' слотов, сжатие GSZ1): свободно ',' slots, GSZ1 compression): free '], [' КиБ).',' KiB).'],
+  ['В очереди: ','Queued: '], [' · сжатие…',' · compressing…'], [' · перезапишет ',' · overwrites '],
+  ['Flash метки: ','Tag flash: '], [' свободно)',' free)'], ['Не хватает ','Overflows tag flash by '], [' (свободно ',' (free '], ['нетто ','net '], ['перезапись','overwrite']
 ]);
 
 const EN_HTML = new Map([
@@ -1372,7 +1384,7 @@ function handle(a) {
         sectors: a.length > 12 ? a[12] : 7,
         rawCrc: a.length >= 17 ? u32(a, 13) : crc
       };
-      renderTiles(); renderSlotsNote(); renderHwLine(); renderWiz();
+      renderTiles(); renderSlotsNote(); renderHwLine(); renderBatch(); renderWiz();
       break;
     }
     case 0xB3:
@@ -1434,8 +1446,8 @@ function handle(a) {
           if (!tag.pool) tag.pool = { totalSecs: totSecs, freeSecs: a[19], maxSlots: a[15], caps: a[18], maxSldSecs: 7 };
           else tag.pool.freeSecs = a[19];
         }
-        if (SLOTS !== a[15]) { SLOTS = a[15]; fillSlotSelect(); batchQueue.forEach(it => { if (it.slot > SLOTS) it.slot = SLOTS; }); renderTiles(); renderBatch(); }
-        renderSlotsNote(); renderHwLine();
+        if (SLOTS !== a[15]) { SLOTS = a[15]; fillSlotSelect(); batchQueue.forEach(it => { if (it.slot > SLOTS) it.slot = SLOTS; }); renderTiles(); }
+        renderSlotsNote(); renderHwLine(); renderBatch();
       }
       renderHw();
       break;
@@ -1458,7 +1470,7 @@ function handle(a) {
       toast(m, a[1] !== 0);
       for (let i = 1; i <= SLOTS; i++) if (a[1] === 0 || i <= a[2]) { tag.slots[i] = { valid: false, show: false, inList: false, cur: false, total: 0, crc: 0, codec: 0, sectors: 0, rawCrc: 0 }; if (tag.verify && tag.verify.slot === i) tag.verify = null; }
       if (a[1] === 0 && tag.pool) tag.pool.freeSecs = tag.pool.totalSecs;
-      renderTiles(); renderSlotsNote(); renderHwLine(); renderWiz();
+      renderTiles(); renderSlotsNote(); renderHwLine(); renderBatch(); renderWiz();
       setTimeout(() => { if (connected() && !busy) cmd([0x31]); }, 400);
       break;
     }
@@ -1468,7 +1480,7 @@ function handle(a) {
         toast(TT('Слот ') + s + TT(' удалён (освобождено секторов: ') + freed + ')');
         tag.slots[s] = { valid: false, show: false, inList: false, cur: false, total: 0, crc: 0, codec: 0, sectors: 0, rawCrc: 0 };
         if (tag.pool) tag.pool.freeSecs = Math.min(tag.pool.totalSecs, tag.pool.freeSecs + freed);
-        renderTiles(); renderSlotsNote(); renderHwLine(); renderWiz();
+        renderTiles(); renderSlotsNote(); renderHwLine(); renderBatch(); renderWiz();
         setTimeout(() => { if (connected() && !busy) cmd([0x31]); }, 300);
       } else {
         toast(TT('ошибка удаления слота') + ' (' + st + ')', true);
@@ -1560,8 +1572,8 @@ function setConn(on) {
   document.querySelectorAll('.fill').forEach(b => b.disabled = !on);
   for (const id of ['cEn', 'cMode', 'cInt', 'cIntCustom', 'cTemp', 'cTx', 'cClean', 'cCleanMode', 'cRot', 'cTAuto', 'cDeep', 'cBootSplash', 'cLedOn', 'cLedBri', 'cNfc', 'cBattLow', 'cBattCrit']) $(id).disabled = !on;
   if (on) { fillCfg(); renderBatt(); }
-  updateUpButtons(); updateOtaButtons(); updateBatchButtons(); nfcButtons();
-  renderTiles(); renderHeadPills(); renderDanger(); renderWarn(); renderHint(); renderWiz();
+  updateUpButtons(); updateOtaButtons(); nfcButtons();
+  renderTiles(); renderBatch(); renderHeadPills(); renderDanger(); renderWarn(); renderHint(); renderWiz();
 }
 $('bConn').onclick = connect;
 $('bReconn').onclick = reconnect;
@@ -2206,11 +2218,105 @@ function renderBitmapToFrame(bmp, crop, asExact) {
   }
 }
 
+function batchUseGsz() {
+  return connected() ? supportsGsz1() : (typeof CompressionStream !== 'undefined');
+}
+function batchItemMetrics(it) {
+  const useGsz = batchUseGsz();
+  if (useGsz) {
+    if (!it.gzDone) return { bytes: FRAME, secs: sldSectorsFor(FRAME), codec: 0, pct: 0, pending: true };
+    if (it.gz) return { bytes: it.gz.length, secs: sldSectorsFor(it.gz.length), codec: 1, pct: Math.round(100 * (1 - it.gz.length / FRAME)), pending: false };
+  }
+  return { bytes: FRAME, secs: sldSectorsFor(FRAME), codec: 0, pct: 0, pending: false };
+}
+function compressBatchItem(it) {
+  const fRef = it.frame;
+  it.gz = null; it.gzDone = false;
+  return compressFrameGSZ1(fRef).then(gz => {
+    if (it.frame !== fRef) return;
+    it.gz = gz; it.gzDone = true;
+    renderBatch();
+  });
+}
+function calcBatchUsage() {
+  const pending = batchQueue.filter(it => it.status !== 'done');
+  let sumBytes = 0, sumSecs = 0, anyPendingGsz = false;
+  for (const it of pending) {
+    const m = batchItemMetrics(it);
+    sumBytes += m.bytes; sumSecs += m.secs;
+    if (m.pending) anyPendingGsz = true;
+  }
+  let pool = null;
+  if (connected() && tag.pool && supportsSld2()) {
+    const totalSecs = tag.pool.totalSecs;
+    let free = tag.pool.freeSecs, minFree = free, freedOld = 0;
+    const curSecs = new Map();
+    for (let s = 1; s <= SLOTS; s++) if (tag.slots[s] && tag.slots[s].valid) curSecs.set(s, tag.slots[s].sectors || 7);
+    const seenSlots = new Set();
+    for (const it of pending) {
+      const m = batchItemMetrics(it);
+      const oldS = curSecs.get(it.slot) || 0;
+      if (!seenSlots.has(it.slot) && oldS > 0) { freedOld += oldS; seenSlots.add(it.slot); }
+      const nextFree = free + oldS - m.secs;
+      if (nextFree < minFree) minFree = nextFree;
+      free = nextFree;
+      curSecs.set(it.slot, m.secs);
+    }
+    const usedNow = Math.max(0, totalSecs - tag.pool.freeSecs);
+    const netDelta = tag.pool.freeSecs - free;
+    pool = { totalSecs, freeNow: tag.pool.freeSecs, usedNow, freeAfter: free, usedAfter: totalSecs - free, freedOld, netDelta, overflow: minFree < 0, shortBy: Math.max(0, -minFree) };
+  }
+  return { pendingCnt: pending.length, sumBytes, sumSecs, anyPendingGsz, pool };
+}
+function renderBatchStats() {
+  const box = $('batchStats');
+  if (!batchQueue.length) { box.hidden = true; box.textContent = ''; return; }
+  const u = calcBatchUsage();
+  box.hidden = false;
+  box.className = 'qpool' + (u.pool && u.pool.overflow ? ' bad' : '');
+  box.textContent = '';
+  const txt = document.createElement('div'); txt.className = 'qptext';
+  const left = document.createElement('span');
+  if (u.pendingCnt) {
+    const modeTag = batchUseGsz() ? (u.anyPendingGsz ? TT(' · сжатие…') : ' · GSZ1') : (' · ' + TT('без сжатия'));
+    left.textContent = TT('В очереди: ') + u.pendingCnt + ' · ' + (u.sumBytes / 1024).toFixed(1) + TT(' КиБ') + ' · ' + u.sumSecs + TT(' сек.') + modeTag;
+  } else {
+    left.textContent = TT('Все элементы уже загружены');
+  }
+  txt.appendChild(left);
+  if (u.pool) {
+    const right = document.createElement('span');
+    if (u.pool.overflow) {
+      right.className = 'bad';
+      right.textContent = TT('Не хватает ') + u.pool.shortBy + TT(' сек.') + TT(' (свободно ') + u.pool.freeNow + '/' + u.pool.totalSecs + ')';
+    } else if (u.pendingCnt) {
+      const netStr = (u.pool.netDelta !== u.sumSecs) ? (' (' + TT('нетто ').trim() + ' ' + (u.pool.netDelta >= 0 ? '+' : '') + u.pool.netDelta + TT(' сек.') + ')') : '';
+      right.textContent = TT('Flash метки: ') + u.pool.usedNow + ' → ' + u.pool.usedAfter + '/' + u.pool.totalSecs + TT(' сек.') + netStr + ' (' + u.pool.freeAfter + TT(' свободно)');
+    } else {
+      right.textContent = TT('Flash метки: ') + u.pool.usedNow + '/' + u.pool.totalSecs + TT(' сек.') + ' (' + u.pool.freeNow + TT(' свободно)');
+    }
+    txt.appendChild(right);
+    box.appendChild(txt);
+    const bar = document.createElement('div'); bar.className = 'qbar';
+    const tot = Math.max(1, u.pool.totalSecs);
+    const keptUsed = Math.max(0, u.pool.usedNow - u.pool.freedOld);
+    const added = Math.max(0, u.pool.usedAfter - keptUsed);
+    const iUsed = document.createElement('i'); iUsed.className = 'qb-used'; iUsed.style.width = Math.min(100, keptUsed / tot * 100).toFixed(1) + '%';
+    const iNew = document.createElement('i'); iNew.className = 'qb-new'; iNew.style.width = Math.min(100 - Math.min(100, keptUsed / tot * 100), added / tot * 100).toFixed(1) + '%';
+    bar.append(iUsed, iNew);
+    box.appendChild(bar);
+  } else {
+    box.appendChild(txt);
+  }
+}
+
 function updateBatchButtons() {
   const pending = batchQueue.filter(it => it.status !== 'done');
   const doneCnt = batchQueue.length - pending.length;
   const hasReconv = batchQueue.some(it => it.status !== 'done' && !!it.bmp);
-  $('batchSum').textContent = TT('Пакетная загрузка (очередь)') + (batchQueue.length ? ' (' + pending.length + '/' + batchQueue.length + ')' : '');
+  const u = calcBatchUsage();
+  const sumExtra = pending.length ? (' · ' + (u.sumBytes / 1024).toFixed(1) + TT(' КиБ') + ' · ' + u.sumSecs + TT(' сек.')) : '';
+  $('batchSum').textContent = TT('Пакетная загрузка (очередь)') + (batchQueue.length ? ' (' + pending.length + '/' + batchQueue.length + sumExtra + ')' : '');
   $('bBatchPick').disabled = batchRunning || batchConverting;
   $('bBatchReconv').disabled = !hasReconv || batchRunning || batchConverting;
   $('bBatchAutoSlot').disabled = !pending.length || batchRunning || batchConverting;
@@ -2239,6 +2345,16 @@ function renderBatch() {
     else { bdg.className = 'badge'; bdg.textContent = TT('в очереди'); }
     hd.append(nm, bdg); card.appendChild(hd);
     const im = document.createElement('img'); im.src = it.thumb; im.alt = it.name; card.appendChild(im);
+    const m = batchItemMetrics(it);
+    const meta = document.createElement('div'); meta.className = 'qmeta';
+    const szEl = document.createElement('span');
+    szEl.textContent = m.pending ? '…' : ((m.bytes / 1024).toFixed(1) + TT(' КиБ') + ' · ' + m.secs + TT(' сек.') + (m.codec ? ' (-' + m.pct + '%)' : ''));
+    const ovEl = document.createElement('span');
+    const curSlot = tag.slots[it.slot];
+    if (connected() && curSlot && curSlot.valid && it.status !== 'done') {
+      ovEl.textContent = supportsSld2() ? (TT('перезапись') + ' (' + (curSlot.sectors || 7) + TT(' сек.') + ')') : TT('перезапись');
+    }
+    meta.append(szEl, ovEl); card.appendChild(meta);
     if (it.err) {
       const er = document.createElement('div'); er.className = 'n bad'; er.style.margin = '0'; er.textContent = it.err; card.appendChild(er);
     }
@@ -2274,6 +2390,7 @@ function renderBatch() {
     card.appendChild(row);
     list.appendChild(card);
   }
+  renderBatchStats();
   updateBatchButtons();
 }
 
@@ -2293,7 +2410,9 @@ async function addFilesToBatch(fileList) {
         const bmp = await createImageBitmap(f);
         const slot = pickNextBatchSlot();
         const res = renderBitmapToFrame(bmp, null, false);
-        batchQueue.push({ id: batchNextId++, slot, name: f.name, bmp, crop: null, asExact: false, frame: res.frame, thumb: res.thumb, pal: res.pal, orient: res.orient, status: 'queued', err: '' });
+        const item = { id: batchNextId++, slot, name: f.name, bmp, crop: null, asExact: false, frame: res.frame, thumb: res.thumb, pal: res.pal, orient: res.orient, gz: null, gzDone: false, status: 'queued', err: '' };
+        item.gz = await compressFrameGSZ1(res.frame); item.gzDone = true;
+        batchQueue.push(item);
         added++;
         renderBatch();
       } catch (e) {
@@ -2330,17 +2449,21 @@ $('bAddQueue').onclick = () => {
   const crop = { zoom: P.zoom, panX: P.panX, panY: P.panY, rot: P.rot, flipH: P.flipH, flipV: P.flipV };
   const name = srcName || TT('картинка');
   const existing = editBatchId ? batchQueue.find(x => x.id === editBatchId) : null;
+  let targetItem;
   if (existing) {
-    Object.assign(existing, { slot, name, bmp: src, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, status: 'queued', err: '' });
+    Object.assign(existing, { slot, name, bmp: src, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, gz: lastGsz, gzDone: !!lastGsz, status: 'queued', err: '' });
+    targetItem = existing;
     editBatchId = 0;
     toast(TT('Элемент очереди обновлён'));
   } else {
-    batchQueue.push({ id: batchNextId++, slot, name, bmp: src, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, status: 'queued', err: '' });
+    targetItem = { id: batchNextId++, slot, name, bmp: src, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, gz: lastGsz, gzDone: !!lastGsz, status: 'queued', err: '' };
+    batchQueue.push(targetItem);
     toast(TT('Кадр добавлен в очередь (слот ') + slot + ')');
     const nextSlot = pickNextBatchSlot();
     $('upSlot').value = String(nextSlot); lsSet('gs.slot', nextSlot);
     $('convTitle').textContent = TT('Редактор кадра · слот ') + nextSlot;
   }
+  if (!targetItem.gzDone) compressBatchItem(targetItem);
   $('batchDet').open = true;
   renderBatch(); updateUpButtons();
 };
@@ -2358,6 +2481,7 @@ $('bBatchReconv').onclick = async () => {
       await sleep(0);
       const res = renderBitmapToFrame(it.bmp, it.crop, it.asExact);
       it.frame = res.frame; it.thumb = res.thumb; it.pal = res.pal; it.orient = res.orient;
+      it.gz = await compressFrameGSZ1(res.frame); it.gzDone = true;
       if (it.status === 'error') { it.status = 'queued'; it.err = ''; }
       renderBatch();
     }
@@ -2393,7 +2517,8 @@ $('bBatchClear').onclick = () => { editBatchId = 0; batchQueue = []; $('batchRes
   const useGsz = supportsGsz1();
   const payloads = [];
   for (const it of pending) {
-    const gz = useGsz ? await compressFrameGSZ1(it.frame) : null;
+    const gz = useGsz ? (it.gzDone ? it.gz : await compressFrameGSZ1(it.frame)) : null;
+    if (useGsz && !it.gzDone) { it.gz = gz; it.gzDone = true; }
     payloads.push({ it, data: gz || it.frame, codec: gz ? 1 : 0, rawCrc: crc32(it.frame) });
   }
   const totalBytes = payloads.reduce((acc, p) => acc + p.data.length, 0);
@@ -2413,6 +2538,12 @@ $('bBatchClear').onclick = () => { editBatchId = 0; batchQueue = []; $('batchRes
         const v = await expect(a => a[0] === 0xA4, 15000);
         if (!v || v[2] !== 0) throw new Error(TT('ошибка проверки').trim());
         await LIB.put({ slot: it.slot, name: it.name, crc: r.crc, rawCrc, total: r.total, thumb: it.thumb, frame: it.frame.buffer.slice(0), pal: it.pal, orient: it.orient, ts: Date.now() });
+        const newSecs = sldSectorsFor(r.total);
+        if (tag.pool && supportsSld2()) {
+          const prevSecs = (tag.slots[it.slot] && tag.slots[it.slot].valid) ? (tag.slots[it.slot].sectors || 7) : 0;
+          tag.pool.freeSecs = Math.max(0, tag.pool.freeSecs + prevSecs - newSecs);
+          tag.slots[it.slot] = { valid: true, show: true, inList: $('batchInclList').checked, cur: false, total: r.total, crc: r.crc, codec, sectors: newSecs, rawCrc };
+        }
         it.status = 'done'; okCnt++; uploadedMask = (uploadedMask | (1 << it.slot)) >>> 0; lastOkSlot = it.slot;
       } catch (e) {
         if (batchStop || !connected()) { it.status = 'queued'; it.err = e.message; renderBatch(); break; }
