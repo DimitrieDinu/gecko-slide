@@ -34,7 +34,7 @@ static unsigned rnd(void) { return (unsigned)rand(); }
 static int run(uint32_t total, int p_loss_chunk, int seed, int mode)
 {
   srand(seed);
-  const uint8_t slot = (seed == 3) ? 10 : 3;                  // the last slot too
+  const uint8_t slot = (seed == 3) ? FL_SLOTS : 3;            // the last slot too
   static uint8_t img[FL_SIZE]; for (uint32_t i = 0; i < total; i++) img[i] = (uint8_t)(rnd() >> 8);
   uint32_t want = up_crc32(0, img, total);
   up_reset(); nh = nt = 0;

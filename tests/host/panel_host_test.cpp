@@ -25,6 +25,7 @@ static uint32_t dummy_demcr, dummy_dwtctrl;
 
 // ---- the firmware under test (included as C++; it is plain C)
 #include "../../firmware/inc/ble_diag.h"
+#include "../../firmware/inc/ble_flash.h"
 volatile ble_diag_t g_diag;
 static bool g_connected;
 static uint32_t g_free_us;
@@ -239,7 +240,7 @@ static int run_once(const char *name, bool connected, uint32_t free_pattern, int
     bad += diff + (g_diag.pn_crc_bad != 0);
   }
   if (kind == K_FILL_WHITE) {
-    int nonwhite = 0; for (int i = 0; i < PANEL_FRAME_BYTES; i++) if (img[i] != 0x55) nonwhite++;
+    int nonwhite = 0; for (uint32_t i = 0; i < PANEL_FRAME_BYTES; i++) if (img[i] != 0x55) nonwhite++;
     printf("      fill white: bytes that are not 0x55: %d (expect 0)\n", nonwhite);
     bad += nonwhite;
   }
