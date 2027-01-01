@@ -1,6 +1,7 @@
 // SES-imagotag V300 3.5" (RFRTx066A): onboard LED boost (U6 EN = PC7) + 4 low-side switches:
 //   PB1 = Green (Q7), PB2 = Red (Q6), PB3 = Blue (Q5), PB4 = White (Q4)
 #include "ble_led.h"
+#include "ble_sys.h"
 #include "rail.h"
 #include "em_device.h"
 
@@ -57,15 +58,29 @@ void led_init(void)
 
 void led_boot_sequence(void)
 {
-  // R -> G -> B -> W -> brief all-on confirmation
+  // Quick R -> G -> B -> W chase, then 3-blink version signature derived from FW_VERSION
   static const uint32_t seq[] = {
-    LED_RED_BIT, LED_GREEN_BIT, LED_BLUE_BIT, LED_WHITE_BIT, LED_ALL_MASK
+    LED_RED_BIT, LED_GREEN_BIT, LED_BLUE_BIT, LED_WHITE_BIT
   };
-  for (uint32_t i = 0; i < (sizeof(seq) / sizeof(seq[0])); i++) {
+  static const uint32_t palette[4] = {
+    LED_RED_BIT, LED_GREEN_BIT, LED_BLUE_BIT, LED_WHITE_BIT
+  };
+  for (uint32_t i = 0; i < 4u; i++) {
+    sys_feed();
     led_set_mask(seq[i]);
-    wait_ms(45u);
+    wait_ms(40u);
     led_set_mask(0u);
-    wait_ms(30u);
+    wait_ms(25u);
+  }
+  wait_ms(100u);
+  // Version signature: 3 distinct color flashes based on (MAJOR, MINOR, PATCH)
+  uint32_t sig = ((uint32_t)FW_VERSION_MAJOR * 13u) ^ ((uint32_t)FW_VERSION_MINOR * 7u) ^ ((uint32_t)FW_VERSION_PATCH * 3u);
+  for (uint32_t i = 0; i < 3u; i++) {
+    sys_feed();
+    led_set_mask(palette[(sig >> (i * 2u)) & 3u]);
+    wait_ms(90u);
+    led_set_mask(0u);
+    wait_ms(60u);
   }
 }
 

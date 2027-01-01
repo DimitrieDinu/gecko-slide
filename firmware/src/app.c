@@ -164,6 +164,7 @@ void app_init(void)
 {
   memset((void *)&g_diag, 0, sizeof(g_diag));
   sys_init();              // the reset cause has to be read before anything else
+  sys_feed();              // clear bootloader trial watchdog immediately on boot
   g_diag.magic = DIAG_MAGIC;
   g_diag.struct_size = sizeof(g_diag);
   g_diag.end = DIAG_END;
