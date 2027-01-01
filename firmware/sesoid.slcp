@@ -14,6 +14,7 @@ source:
 - {path: src/ble_nfc.c}
 - {path: src/ble_ota.c}
 - {path: src/ble_panel.c}
+- {path: src/ble_panel_test.c}
 - {path: src/ble_slide.c}
 - {path: src/ble_splash.c}
 - {path: src/ble_sys.c}
@@ -33,6 +34,7 @@ include:
   - {path: ble_nfc.h}
   - {path: ble_ota.h}
   - {path: ble_panel.h}
+  - {path: ble_panel_test.h}
   - {path: ble_slide.h}
   - {path: ble_splash.h}
   - {path: ble_splash_data.h}

@@ -323,6 +323,28 @@
           <div class="row"><button id="bHw" disabled>Прочитать</button><span class="n" style="margin:0">уникальный ID виден только здесь</span></div>
           <div class="kv" id="hwKv"><div>—</div><div>нажмите «Прочитать»</div></div>
         </div>
+
+        <div class="card">
+          <h2>Hanshow 420Q-N Panel Test (JD79668)</h2>
+          <p class="n">Run a non-blocking 400×300 BWRY probe or init profile over the 24-pin ZIF (keep Boot splash OFF when swapping panels).</p>
+          <div class="ctl sel"><span>Profile</span><select id="ptProf" disabled>
+            <option value="0">0 — Safe BUSY + SPI Readback Probe (no DC/DC)</option>
+            <option value="1">1 — Hanshow Factory Profile 11 (JD79668 400×300)</option>
+            <option value="2">2 — Good Display GDEM042F52 Normal</option>
+            <option value="3">3 — Good Display GDEM042F52 Fast</option>
+            <option value="4">4 — Minimal MTP/OTP Default</option>
+          </select></div>
+          <div class="ctl sel"><span>Pattern</span><select id="ptPat" disabled>
+            <option value="0">0 — 4-color BWRY vertical bars</option>
+            <option value="1">1 — Solid Black</option>
+            <option value="2">2 — Solid White</option>
+            <option value="3">3 — Solid Yellow</option>
+            <option value="4">4 — Solid Red</option>
+            <option value="5">5 — 4-color Checkerboard</option>
+          </select></div>
+          <div class="row"><button class="p" id="bPtest" disabled>Run panel test</button></div>
+          <pre id="ptOut" class="n" style="white-space:pre-wrap;margin:8px 0 0">—</pre>
+        </div>
       </div>
 
       <div>
@@ -1261,6 +1283,10 @@ function handle(a) {
         toast(TT('Поиск метки: ') + (a[2] === 0 ? TT('максимальная вспышка LED (8 с)') : (TT(RES_TXT[a[2]]) || a[2])), a[2] !== 0);
         break;
       }
+      if (a[1] === 0x3B) {
+        toast('Panel test: ' + (a[2] === 0 ? 'started...' : (TT(RES_TXT[a[2]]) || a[2])), a[2] !== 0);
+        break;
+      }
       toast(({ 0x32: TT('Показ слота: '), 0x33: TT('Следующий слайд: '), 0x38: TT('Заливка: '), 0x39: TT('Заставка: '), 0x3F: TT('NFC-чип: ') }[a[1]] || TT('Команда: ')) + (TT(RES_TXT[a[2]]) || a[2]), a[2] !== 0);
       setTimeout(() => { if (connected() && !busy) cmd([0x30]); }, 400);
       break;
@@ -1305,6 +1331,27 @@ function handle(a) {
       progOff('pn');
       if (connected() && !busy) cmd([0x30]);
       break;
+    case 0xB8: {
+      const errNames = ['OK', 'RST BUSY timeout', 'PON BUSY timeout', 'FAST A5 timeout', 'DRF BUSY timeout', 'POF BUSY timeout'];
+      const bf = a[4], bits = [];
+      if (bf & 1) bits.push('preRST=1');
+      if (bf & 2) bits.push('rstLow=0');
+      if (bf & 4) bits.push('postRST=1');
+      if (bf & 8) bits.push('postPON=1');
+      if (bf & 16) bits.push('postDRF=1');
+      if (bf & 32) bits.push('postPOF=1');
+      const ponMs = u16(a, 5), drfMs = u16(a, 7), totMs = u16(a, 17);
+      const r70 = (a[9] << 8) | a[10], r71 = (a[11] << 8) | a[12], r40 = (a[13] << 8) | a[14], r2f = (a[15] << 8) | a[16];
+      const h4 = v => '0x' + v.toString(16).toUpperCase().padStart(4, '0');
+      const txt = `Profile ${a[1]} (pat ${a[2]}): ${errNames[a[3]] || ('err ' + a[3])}\n` +
+        `BUSY flags: 0x${bf.toString(16).padStart(2, '0')} [${bits.join(', ') || 'never HIGH'}] | final=${a[19]}\n` +
+        `Timing: ${a[1] === 0 ? 'RST' : 'PON'}=${ponMs} ms | DRF=${drfMs} ms | total=${totMs} ms\n` +
+        `SPI read: 0x70=${h4(r70)}  0x71(FLG)=${h4(r71)}  0x40(TEMP)=${h4(r40)}  0x2F=${h4(r2f)}`;
+      $('ptOut').textContent = txt;
+      log('PTEST: ' + txt.replace(/\n/g, ' | '));
+      toast('Panel test done: ' + (errNames[a[3]] || ('err ' + a[3])), a[3] !== 0);
+      break;
+    }
     case 0xBC: nfcPart(a); break;
     case 0xBD: nfcStatus(a); break;
     case 0xBF: nfcBkPart(a); break;
@@ -1401,9 +1448,9 @@ function setConn(on) {
   $('bFindHead').disabled = !on;
   $('cAllDev').disabled = on;
   $('cfgNeedConn').hidden = on;
-  for (const id of ['bSlots', 'bNext', 'bEraseAll', 'bShowNext', 'bSplash', 'bFindTag', 'bReboot', 'bHw', 'bCfg', 'bCfgGet', 'bNfcSnap', 'bNfcStop', 'bNfcGet']) $(id).disabled = !on;
+  for (const id of ['bSlots', 'bNext', 'bEraseAll', 'bShowNext', 'bSplash', 'bFindTag', 'bReboot', 'bHw', 'bPtest', 'bCfg', 'bCfgGet', 'bNfcSnap', 'bNfcStop', 'bNfcGet']) $(id).disabled = !on;
   document.querySelectorAll('.fill').forEach(b => b.disabled = !on);
-  for (const id of ['cEn', 'cMode', 'cInt', 'cIntCustom', 'cTemp', 'cTx', 'cClean', 'cCleanMode', 'cRot', 'cTAuto', 'cDeep', 'cBootSplash', 'cLedOn', 'cLedBri', 'cNfc', 'cBattLow', 'cBattCrit']) $(id).disabled = !on;
+  for (const id of ['cEn', 'cMode', 'cInt', 'cIntCustom', 'cTemp', 'cTx', 'cClean', 'cCleanMode', 'cRot', 'cTAuto', 'cDeep', 'cBootSplash', 'cLedOn', 'cLedBri', 'cNfc', 'cBattLow', 'cBattCrit', 'ptProf', 'ptPat']) $(id).disabled = !on;
   if (on) { fillCfg(); renderBatt(); }
   updateUpButtons(); updateOtaButtons(); nfcButtons();
   renderTiles(); renderHeadPills(); renderDanger(); renderWarn(); renderHint(); renderWiz();
@@ -1637,6 +1684,7 @@ $('bSlots').onclick = () => cmd([0x31]);
 $('bNext').onclick = $('bShowNext').onclick = () => cmd([0x33], TT('следующий'));
 $('bSplash').onclick = () => cmd([0x39], TT('заставка'));
 $('bFindTag').onclick = $('bFindHead').onclick = () => cmd([0x3A, 8], TT('поиск метки'));
+$('bPtest').onclick = () => { $('ptOut').textContent = 'Running...'; cmd([0x3B, +$('ptProf').value, +$('ptPat').value], 'panel test'); };
 $('bHw').onclick = () => { tag.hw = {}; renderHw(); cmd([0x37], 'hw'); };
 document.querySelectorAll('.fill').forEach(b => b.onclick = () => cmd([0x38, +b.dataset.c], TT('заливка')));
 $('bEraseAll').onclick = () => {

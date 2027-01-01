@@ -4,6 +4,7 @@
 #include "ble_att.h"
 #include "ble_slide.h"
 #include "ble_panel.h"
+#include "ble_panel_test.h"
 #include "ble_sys.h"
 #include "ble_up.h"
 #include "ble_flash.h"
@@ -62,8 +63,8 @@ bool ctl_write(const uint8_t *v, uint8_t len)
       slide_rescan();                                    // the table is read again, then it is sent
       want_slots_req = true;
       break;
-    case 0x32: queue_result(0x32, len == 2 ? slide_show(v[1]) : SLR_BAD_SLOT); break;
-    case 0x33: queue_result(0x33, slide_next()); break;
+    case 0x32: queue_result(0x32, ptest_busy() ? SLR_PANEL_BUSY : (len == 2 ? slide_show(v[1]) : SLR_BAD_SLOT)); break;
+    case 0x33: queue_result(0x33, ptest_busy() ? SLR_PANEL_BUSY : slide_next()); break;
     case 0x34:
       if (len == 8 || len == 9 || len == 11 || len == 12 || len == 14 || len == 15) {
         slide_cfg_t c = *slide_cfg();                                  // fields the message does not carry stay as they are
@@ -84,15 +85,24 @@ bool ctl_write(const uint8_t *v, uint8_t len)
       break;
     case 0x37: hw_left = 0; break;
     case 0x38:
-      queue_result(0x38, len == 2 && v[1] >= 0x10 ? slide_clean((uint8_t)(v[1] - 0x10)) : len == 2 ? (panel_busy() ? SLR_PANEL_BUSY : (!up_idle() ? SLR_FLASH_BUSY : (panel_show_fill(v[1]) ? SLR_OK : SLR_PANEL_BUSY))) : SLR_BAD_SLOT);
+      queue_result(0x38, ptest_busy() ? SLR_PANEL_BUSY : (len == 2 && v[1] >= 0x10 ? slide_clean((uint8_t)(v[1] - 0x10)) : len == 2 ? (panel_busy() ? SLR_PANEL_BUSY : (!up_idle() ? SLR_FLASH_BUSY : (panel_show_fill(v[1]) ? SLR_OK : SLR_PANEL_BUSY))) : SLR_BAD_SLOT));
       break;
     case 0x39:
-      queue_result(0x39, panel_busy() ? SLR_PANEL_BUSY : (panel_show_splash() ? SLR_OK : SLR_PANEL_BUSY));
+      queue_result(0x39, (panel_busy() || ptest_busy()) ? SLR_PANEL_BUSY : (panel_show_splash() ? SLR_OK : SLR_PANEL_BUSY));
       break;
     case 0x3A:
       led_find_start(len >= 2 ? v[1] : 8u);
       queue_result(0x3A, SLR_OK);
       break;
+    case 0x3B: {
+      uint8_t prof = len >= 2 ? v[1] : 0u;
+      uint8_t pat  = len >= 3 ? v[2] : 0u;
+      uint8_t rc = (prof >= PTEST_PROFILES || pat >= PTEST_PATTERNS) ? SLR_BAD_SLOT
+                 : (panel_busy() || ptest_busy()) ? SLR_PANEL_BUSY
+                 : (ptest_start(prof, pat) ? SLR_OK : SLR_PANEL_BUSY);
+      queue_result(0x3B, rc);
+      break;
+    }
     case 0x3F:
       if (len < 2) { queue_result(0x3F, SLR_BAD_SLOT); break; }
       if ((v[1] >= 0x10 && v[1] <= 0x14) || (v[1] >= 0x20 && v[1] <= 0x22)) {
@@ -257,6 +267,21 @@ void ctl_poll(void)
   if (slide_panel_event(&st, &er, &sr, &sh)) {
     uint8_t r[5] = { 0xB7, st, er, sr, sh };
     att_notify(r, 5);
+    last_tx_us = now;
+  }
+  ptest_res_t pt;
+  if (ptest_take_result(&pt)) {
+    uint8_t r[20];
+    r[0] = 0xB8; r[1] = pt.profile; r[2] = pt.pattern; r[3] = pt.err; r[4] = pt.busy_flags;
+    r[5] = (uint8_t)pt.pon_ms; r[6] = (uint8_t)(pt.pon_ms >> 8);
+    r[7] = (uint8_t)pt.drf_ms; r[8] = (uint8_t)(pt.drf_ms >> 8);
+    r[9] = (uint8_t)(pt.reg70 >> 8); r[10] = (uint8_t)pt.reg70;
+    r[11] = (uint8_t)(pt.reg71 >> 8); r[12] = (uint8_t)pt.reg71;
+    r[13] = (uint8_t)(pt.reg40 >> 8); r[14] = (uint8_t)pt.reg40;
+    r[15] = (uint8_t)(pt.reg2f >> 8); r[16] = (uint8_t)pt.reg2f;
+    r[17] = (uint8_t)pt.total_ms; r[18] = (uint8_t)(pt.total_ms >> 8);
+    r[19] = pt.final_busy;
+    att_notify(r, 20);
     last_tx_us = now;
   }
   if ((uint32_t)(now - last_tx_us) < PACE_US) return;

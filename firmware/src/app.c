@@ -12,6 +12,7 @@
 #include "ble_ll.h"
 #include "ble_att.h"
 #include "ble_panel.h"
+#include "ble_panel_test.h"
 #include "ble_slide.h"
 #include "ble_ctl.h"
 #include "ble_sys.h"
@@ -213,7 +214,7 @@ void app_process_action(void)
     led_poll(LED_MODE_OTA_REBOOT);
   } else if (!up_idle()) {
     led_poll(LED_MODE_TRANSFER);
-  } else if (panel_busy()) {
+  } else if (panel_busy() || ptest_busy()) {
     led_poll(LED_MODE_REFRESH);
   } else if (ll_connected()) {
     led_poll(LED_MODE_CONNECTED);
@@ -227,6 +228,7 @@ void app_process_action(void)
     was_connected = 1;
     ll_poll();
     panel_poll();
+    ptest_poll();
     return;
   }
   uint32_t now = RAIL_GetTime();
@@ -239,6 +241,7 @@ void app_process_action(void)
   if (!acc_is_open(slide_uptime_s())) {        // window closed: no radio activity at all
     if (!s_silent) { s_silent = 1; RAIL_Idle(h, RAIL_IDLE_ABORT, true); g_diag.acc_closed++; }
     panel_poll();
+    ptest_poll();
     return;
   }
   if (s_silent) { s_silent = 0; s_next_adv_us = now; }
@@ -249,6 +252,7 @@ void app_process_action(void)
   if ((int32_t)(now - s_next_adv_us) < 0) {
     handle_rx();
     panel_poll();
+    ptest_poll();
     return;
   }
 
@@ -285,7 +289,7 @@ void app_process_action(void)
 // closed (the radio is idle, see the s_silent branch above), no panel / flash / scan / NFC job and no upload runs.
 bool app_deep_ok(void)
 {
-  if (ll_connected() || panel_busy() || slide_flash_busy() || slide_scanning() || !up_idle() || !slide_deep_ok() || !nfc_deep_ok() || led_find_active()) return false;
+  if (ll_connected() || panel_busy() || ptest_busy() || slide_flash_busy() || slide_scanning() || !up_idle() || !slide_deep_ok() || !nfc_deep_ok() || led_find_active()) return false;
   if (acc_is_open(slide_uptime_s())) return false;
   return s_silent;
 }
@@ -293,7 +297,7 @@ bool app_deep_ok(void)
 // True when the main loop may sleep until the next 2 ms wake-up: nothing runs that needs the CPU all the time.
 bool app_sleep_ok(void)
 {
-  if (ll_connected() || panel_busy() || slide_flash_busy() || slide_scanning()) return false;
+  if (ll_connected() || panel_busy() || ptest_busy() || slide_flash_busy() || slide_scanning()) return false;
   if (acc_is_open(slide_uptime_s())) {                       // advertising: do not sleep over the start of an event
     uint32_t now = RAIL_GetTime();
     if (s_next_adv_us && (int32_t)(s_next_adv_us - now) < 3000) return false;
