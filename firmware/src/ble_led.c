@@ -17,8 +17,32 @@
 #define LED_WHITE_BIT (1u << 4) // PB4
 #define LED_ALL_MASK  (LED_GREEN_BIT | LED_RED_BIT | LED_BLUE_BIT | LED_WHITE_BIT)
 
-// Low-side PWM pulse width (us) per ~2 ms main-loop tick (~2.5% duty = ~40x dimmer)
-#define LED_PWM_PULSE_US 45u
+// Low-side PWM pulse width (us) per 1.5 ms tick for brightness 0..2 (3 = 100% steady)
+#define LED_BOOT_PWM_US 45u
+static const uint16_t pwm_us_tbl[4] = { 45u, 180u, 520u, 1500u };
+
+static bool     s_led_en = true;
+static uint8_t  s_led_bri = 0u;
+static bool     s_find_active = false;
+static uint32_t s_find_t0 = 0u;
+static uint32_t s_find_dur_ms = 0u;
+
+void led_set_config(bool enabled, uint8_t brightness)
+{
+  s_led_en = enabled;
+  s_led_bri = brightness & 3u;
+}
+
+void led_find_start(uint8_t seconds)
+{
+  if (seconds == 0u) seconds = 8u;
+  if (seconds > 30u) seconds = 30u;
+  s_find_t0 = RAIL_GetTime();
+  s_find_dur_ms = (uint32_t)seconds * 1000u;
+  s_find_active = true;
+}
+
+bool led_find_active(void) { return s_find_active; }
 
 static void set_pushpull(uint32_t port, uint32_t pin)
 {
@@ -63,9 +87,9 @@ static void led_pwm_blocking(uint32_t mask, uint32_t duration_ms)
     sys_feed();
     GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK & ~mask;
     GPIO->P_SET[LED_PORT].DOUT = mask;
-    wait_us(LED_PWM_PULSE_US);
+    wait_us(LED_BOOT_PWM_US);
     GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK;
-    wait_us(1000u - LED_PWM_PULSE_US);
+    wait_us(1000u - LED_BOOT_PWM_US);
   }
   boost_set(false);
 }
@@ -110,6 +134,40 @@ void led_poll(led_mode_t mode)
   static uint32_t t_last_pwm = 0u;
   uint32_t now = RAIL_GetTime();
 
+  // "Find tag" sequence: full-power (100%, no PWM) R -> G -> B -> W -> ALL strobe, overrides stealth mode
+  if (s_find_active) {
+    uint32_t el_ms = (uint32_t)(now - s_find_t0) / 1000u;
+    if (el_ms >= s_find_dur_ms) {
+      s_find_active = false;
+      boost_set(false);
+    } else {
+      uint32_t ph = el_ms % 800u;
+      uint32_t fmask = 0u;
+      if      (ph < 100u) fmask = LED_RED_BIT;
+      else if (ph < 200u) fmask = LED_GREEN_BIT;
+      else if (ph < 300u) fmask = LED_BLUE_BIT;
+      else if (ph < 400u) fmask = LED_WHITE_BIT;
+      else if (ph < 480u) fmask = LED_ALL_MASK;
+      else if (ph < 550u) fmask = 0u;
+      else if (ph < 630u) fmask = LED_ALL_MASK;
+      else                fmask = 0u;
+
+      if (fmask == 0u) {
+        boost_set(false);
+      } else {
+        boost_set(true);
+        GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK & ~fmask;
+        GPIO->P_SET[LED_PORT].DOUT = fmask;
+      }
+      return;
+    }
+  }
+
+  if (!s_led_en) {
+    boost_set(false);
+    return;
+  }
+
   if (mode != last_mode) {
     last_mode = mode;
     t_origin = now;
@@ -124,26 +182,33 @@ void led_poll(led_mode_t mode)
       break;
 
     case LED_MODE_ADVERTISING:
-      // Dim Blue heartbeat: 60 ms blink every 1500 ms
+      // Blue heartbeat: 60 ms blink every 1500 ms
       if ((dt_ms % 1500u) < 60u) {
         mask = LED_BLUE_BIT;
       }
       break;
 
     case LED_MODE_CONNECTED:
-      // Dim Green pulse: 80 ms blink every 2500 ms
+      // Green pulse: 80 ms blink every 2500 ms
       if ((dt_ms % 2500u) < 80u) {
         mask = LED_GREEN_BIT;
       }
       break;
 
+    case LED_MODE_REFRESH:
+      // White pulse: 100 ms blink every 1200 ms while e-paper is refreshing
+      if ((dt_ms % 1200u) < 100u) {
+        mask = LED_WHITE_BIT;
+      }
+      break;
+
     case LED_MODE_TRANSFER:
-      // Dim alternating Blue / White (120 ms each) during OTA or upload
+      // Alternating Blue / White (120 ms each) during OTA or upload
       mask = ((dt_ms / 120u) & 1u) ? LED_WHITE_BIT : LED_BLUE_BIT;
       break;
 
     case LED_MODE_OTA_REBOOT:
-      // Dim rapid Green + White flash right before OTA reboot
+      // Rapid Green + White flash right before OTA reboot
       if ((dt_ms % 120u) < 60u) {
         mask = LED_GREEN_BIT | LED_WHITE_BIT;
       }
@@ -155,13 +220,22 @@ void led_poll(led_mode_t mode)
     return;
   }
 
-  // Keep U6 boost steady ON during the blink window, emit a 45 us low-side PWM pulse every 1.5 ms (~3% duty)
+  // Keep U6 boost steady ON during the blink window
   boost_set(true);
+  if (s_led_bri >= 3u) {
+    // Max brightness: 100% steady during blink window
+    GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK & ~mask;
+    GPIO->P_SET[LED_PORT].DOUT = mask;
+    return;
+  }
+
+  // Low/Med/High: emit low-side PWM pulse every 1.5 ms
+  uint32_t pulse_us = pwm_us_tbl[s_led_bri];
   if ((uint32_t)(now - t_last_pwm) >= 1500u) {
     t_last_pwm = now;
     GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK & ~mask;
     GPIO->P_SET[LED_PORT].DOUT = mask;
-    wait_us(LED_PWM_PULSE_US);
+    wait_us(pulse_us);
     GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK;
   }
 }

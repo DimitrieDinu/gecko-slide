@@ -4,6 +4,7 @@
 #include "ble_batt.h"
 #include "ble_panel.h"
 #include "ble_flash.h"
+#include "ble_led.h"
 #include "ble_up.h"
 #include "ble_ll.h"
 #include "ble_diag.h"
@@ -14,17 +15,15 @@
 #define ENTRY_SIZE  256u
 #define ENTRY_MAGIC 0x31534553u            // "SES1"
 
-static const uint32_t cfg_secs[2] = { FL_CFG_A, FL_CFG_B };
-
 static slide_cfg_t cfg;
-static slot_info_t slots[FL_SLOTS + 1];     // index 1..10
+static slot_info_t slots[FL_MAX_SLOTS + 1]; // index 1..FL_SLOTS
 static uint8_t cur_slot;
 static uint8_t clean_seq[5];               // fill colour codes of the running cleaning sequence
 static uint8_t clean_len, clean_pos;       // sequence length / next step (clean_len 0 = none running)
 static uint8_t clean_slot;                 // a white full-screen update is running; this slide follows it (0 = none)
 static uint8_t changes;                    // slide changes since the last full-screen update
-static uint32_t cfg_sec = FL_CFG_B;        // active settings sector (ping-pong between FL_CFG_A and FL_CFG_B)
-static uint32_t prog_sec = FL_CFG_B;       // sector currently being erased/programmed
+static uint32_t cfg_sec;                   // active settings sector (ping-pong between fl_cfg_a and fl_cfg_b)
+static uint32_t prog_sec;                  // sector currently being erased/programmed
 static uint32_t cfg_seq;                   // sequence counter of the newest valid entry
 static uint32_t log_next;                  // index of the first free log entry in cfg_sec (LOG_ENTRIES = full)
 static bool persist_pending;
@@ -62,7 +61,7 @@ static void set_defaults(slide_cfg_t *c)
   c->clean_mode = 0;
   c->batt_low = 70;
   c->batt_crit = 50;
-  c->flags = 8;
+  c->flags = 0;                            // upright V300 3.5", status LEDs ON (low brightness), boot splash OFF
   c->temp_c = 25;
   c->tx_dbm = 6;
   c->nfc = 0;
@@ -79,12 +78,18 @@ static void sanitize(slide_cfg_t *c)
   if (c->clean_mode > 2u) c->clean_mode = 0u;
   if (c->batt_low < 10u || c->batt_low > 200u) c->batt_low = 70u;
   if (c->batt_crit < 5u || c->batt_crit > c->batt_low) c->batt_crit = c->batt_low < 50u ? c->batt_low : 50u;
-  c->flags &= 15u;
+  c->flags &= SLIDE_FLAGS_MASK;
   if (c->clean_n > 250u) c->clean_n = 250u;
   if (c->temp_c < -20) c->temp_c = -20;
   if (c->temp_c > 60) c->temp_c = 60;
   if (c->tx_dbm < -30) c->tx_dbm = -30;
   if (c->tx_dbm > 20) c->tx_dbm = 20;
+}
+
+static void apply_led_cfg(const slide_cfg_t *c)
+{
+  led_set_config((c->flags & SLIDE_FLAG_LED_OFF) == 0u,
+                 (uint8_t)((c->flags & SLIDE_FLAG_LED_BRI_MSK) >> SLIDE_FLAG_LED_BRI_SH));
 }
 
 // ---- settings log ----------------------------------------------------------------------------------------------------
@@ -131,6 +136,7 @@ static void load_settings(void)
   uint8_t best_sec_bytes[8];
   uint32_t b_free = LOG_ENTRIES;
 
+  const uint32_t cfg_secs[2] = { FL_CFG_A, FL_CFG_B };
   for (int s = 0; s < 2; s++) {
     uint32_t sec = cfg_secs[s];
     uint32_t free_i = LOG_ENTRIES;
@@ -282,8 +288,9 @@ void slide_set_cfg(const slide_cfg_t *c)
   bool changed = memcmp(&n, &cfg, sizeof(n)) != 0;
   cfg = n;
   panel_set_temp(cfg.temp_c);
-  panel_set_auto_temp((cfg.flags & 4u) != 0);
-  panel_set_rotate((cfg.flags & 8u) != 0);
+  panel_set_auto_temp((cfg.flags & SLIDE_FLAG_AUTO_TEMP) != 0);
+  panel_set_rotate((cfg.flags & SLIDE_FLAG_ROTATE_180) != 0);
+  apply_led_cfg(&cfg);
   batt_set_thresholds((uint16_t)(2000u + 10u * cfg.batt_low), (uint16_t)(2000u + 10u * cfg.batt_crit));
   if (tx_changed) tx_apply_due = true;
   if (changed) { persist_pending = true; persist_err = 0; }
@@ -300,7 +307,7 @@ static uint32_t rnd(void)
 
 static uint8_t pick_next(void)
 {
-  uint8_t cand[FL_SLOTS], n = 0;
+  uint8_t cand[FL_MAX_SLOTS], n = 0;
   for (uint8_t s = 1; s <= FL_SLOTS; s++) if (slots[s].show && (cfg.mask & (1u << s))) cand[n++] = s;
   if (n == 0) return 0;
   if (cfg.mode) {
@@ -377,10 +384,13 @@ void slide_init(void)
 {
   fl_init();
   (void)fl_start_info();
+  cfg_sec = FL_CFG_B;
+  prog_sec = FL_CFG_B;
   load_settings();
   panel_set_temp(cfg.temp_c);
-  panel_set_auto_temp((cfg.flags & 4u) != 0);
-  panel_set_rotate((cfg.flags & 8u) != 0);
+  panel_set_auto_temp((cfg.flags & SLIDE_FLAG_AUTO_TEMP) != 0);
+  panel_set_rotate((cfg.flags & SLIDE_FLAG_ROTATE_180) != 0);
+  apply_led_cfg(&cfg);
   batt_set_thresholds((uint16_t)(2000u + 10u * cfg.batt_low), (uint16_t)(2000u + 10u * cfg.batt_crit));
   slide_apply_tx();
   last_us = RAIL_GetTime();
@@ -388,7 +398,9 @@ void slide_init(void)
   scan_wanted = true;
   for (int guard = 0; guard < 100 && slide_scanning(); guard++) scan_poll();
   due_s = 0xFFFFFFFFu;
-  if (!PANEL_SPLASH_ENABLE && cfg.enabled) due_s = (uint32_t)cfg.interval_min * 60u;
+  if ((!PANEL_SPLASH_ENABLE || !(cfg.flags & SLIDE_FLAG_BOOT_SPLASH)) && cfg.enabled) {
+    due_s = (uint32_t)cfg.interval_min * 60u;
+  }
   g_diag.sl_cfgmask = cfg.mask;
 }
 

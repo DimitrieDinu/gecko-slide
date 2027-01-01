@@ -6,17 +6,17 @@
 <title>Gecko Slide · SES V300</title>
 <meta name="description" content="Gecko Slide: open firmware and a Web Bluetooth control page for the SES-imagotag V300 3.5&quot; BWRY GU140 e-paper tag (EFR32FG22, 480x232, 4 colors).">
 <meta name="author" content="steanlab">
-<link rel="canonical" href="https://steanlab.github.io/gecko-slide/">
+<link rel="canonical" href="https://dimitriedinu.github.io/gecko-slide/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Gecko Slide">
-<meta property="og:url" content="https://steanlab.github.io/gecko-slide/">
+<meta property="og:url" content="https://dimitriedinu.github.io/gecko-slide/">
 <meta property="og:title" content="Gecko Slide: control page for SES-imagotag V300 e-paper tags">
-<meta property="og:description" content="Upload pictures, run a slideshow, write NFC records and update firmware on the SES-imagotag V300 5.9&quot; four-color e-paper tag from the browser.">
-<meta property="og:image" content="https://steanlab.github.io/gecko-slide/icons/og.jpg">
+<meta property="og:description" content="Upload pictures, run a slideshow, write NFC records and update firmware on the SES-imagotag V300 3.5&quot; four-color e-paper tag from the browser.">
+<meta property="og:image" content="https://dimitriedinu.github.io/gecko-slide/icons/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://steanlab.github.io/gecko-slide/icons/og.jpg">
+<meta name="twitter:image" content="https://dimitriedinu.github.io/gecko-slide/icons/og.jpg">
 <meta name="application-name" content="Gecko Slide">
 <meta name="color-scheme" content="light dark">
 <meta name="format-detection" content="telephone=no">
@@ -135,7 +135,7 @@
 <main>
   <section class="card" id="connCard">
     <div class="hd-top">
-      <h1>Gecko Slide <small>SES-imagotag V300 5.9″ BWRY</small></h1>
+      <h1>Gecko Slide <small>SES-imagotag V300 3.5″ BWRY</small></h1>
       <span class="pill" id="connPill"><span class="dot"></span><span id="connTxt">не подключено</span></span>
       <span class="pill" id="battPill" hidden></span>
       <span class="pill" id="tempPill" hidden></span>
@@ -146,6 +146,7 @@
       <button class="p" id="bConn">Подключиться</button>
       <button id="bReconn" hidden>Переподключиться</button>
       <button id="bDisc" hidden disabled>Отключиться</button>
+      <button id="bFindHead" hidden disabled title="Вспышка всех светодиодов на полной мощности">Найти метку</button>
       <label class="chk-inline" id="allDevWrap" title="Показать в окне выбора все Bluetooth-устройства без фильтра по имени"><input type="checkbox" id="cAllDev"><span>Все устройства</span></label>
       <button id="bInstall" hidden title="Установить как приложение: откроется в своём окне и будет работать без интернета">Установить приложение</button>
       <button id="bLang" class="sm" title="Language / Язык">🌐 EN</button>
@@ -184,7 +185,7 @@
       <button class="sm" id="bSelNone">Снять</button>
       <button class="sm d" id="bSelDel" disabled>Удалить выбранные</button>
     </div>
-    <p class="n">Десять слотов во внешней flash метки без сжатия. Миниатюры запоминаются в браузере (IndexedDB).</p>
+    <p class="n" id="slotsNote">Слоты во внешней flash метки без сжатия. Миниатюры запоминаются в браузере (IndexedDB).</p>
     <div class="tiles" id="tileGrid"></div>
     <details class="subsec" id="fgridDet">
       <summary>Свободные слоты (<span id="fgridCount">0</span>)</summary>
@@ -281,6 +282,9 @@
       <div class="ctl sel"><span>Поворот 180°</span><span class="sub"><label class="chk-inline"><input type="checkbox" id="cRot" disabled><span>переворачивать всё на экране (метка в корпусе)</span></label><button type="button" class="sm" id="bCfgOrientTest">Тест ориентации (F)</button></span></div>
       <div class="ctl sel"><span>Датчик экрана</span><label class="chk-inline"><input type="checkbox" id="cTAuto" disabled><span>брать температуру панели с её встроенного датчика</span></label></div>
       <div class="ctl sel"><span>Глубокий сон EM2</span><label class="chk-inline"><input type="checkbox" id="cDeep" disabled><span>экономить батарею, когда окно Bluetooth закрыто</span></label></div>
+      <div class="ctl sel"><span>Заставка при запуске</span><label class="chk-inline"><input type="checkbox" id="cBootSplash" disabled><span>рисовать заставку после включения питания</span></label></div>
+      <div class="ctl sel"><span>Светодиоды</span><label class="chk-inline"><input type="checkbox" id="cLedOn" disabled><span>индикация BLE и обновления экрана (снять для скрытого режима)</span></label></div>
+      <div class="ctl sel"><span>Яркость LED</span><select id="cLedBri" disabled><option value="0">Низкая (~3%)</option><option value="1">Средняя (~12%)</option><option value="2">Высокая (~35%)</option><option value="3">Максимум (100%)</option></select></div>
       <div class="n" id="cFlagInfo"></div>
       <div class="ctl sel"><span>NFC-касание</span><span class="sub"><label class="chk-inline"><input type="checkbox" id="cNfc" disabled><span>касание телефоном листает слайд</span></label><span id="cNfcInfo" class="n" style="margin:0"></span></span></div>
       <div class="ctl sel"><span>Батарея</span><span class="sub"><span id="cBattInfo" class="n" style="margin:0">—</span><span>порог <input type="number" id="cBattLow" min="2.1" max="4" step="0.05" style="width:80px" disabled> В, крит. <input type="number" id="cBattCrit" min="2.05" max="4" step="0.05" style="width:80px" disabled> В</span></span></div>
@@ -298,7 +302,7 @@
           <div class="bar"><div id="pnBar"></div></div>
           <div class="kv" id="pnKv"></div>
           <h3>Управление</h3>
-          <div class="row"><button id="bShowNext" disabled>Следующий слайд</button><button id="bSplash" disabled>Заставка</button><button class="d" id="bReboot" disabled>Перезагрузить метку</button></div>
+          <div class="row"><button id="bShowNext" disabled>Следующий слайд</button><button id="bSplash" disabled>Заставка</button><button id="bFindTag" disabled>Найти метку (LED)</button><button class="d" id="bReboot" disabled>Перезагрузить метку</button></div>
           <div class="row"><span class="n" style="margin:0">Заливка:</span>
             <button class="fill sm" data-c="0" disabled>Чёрный</button><button class="fill sm" data-c="1" disabled>Белый</button><button class="fill sm" data-c="2" disabled>Жёлтый</button><button class="fill sm" data-c="3" disabled>Красный</button></div>
           <div class="row"><span class="n" style="margin:0">Очистка:</span>
@@ -411,7 +415,8 @@ const EN_JS = new Map([
   ['Web Bluetooth недоступен в этом браузере','Web Bluetooth is not available in this browser'],
   ['Подключитесь к метке для загрузки','Connect to the tag to upload'],
   ['запущено (около 30 с)','started (~30 s)'], ['экран ещё обновляется','screen busy'], ['в слоте нет кадра 480×232','no 480x232 frame'], ['flash занята','flash busy'],
-  ['Показ слота: ','Show slot: '], ['Следующий слайд: ','Next slide: '], ['Заливка: ','Fill: '], ['Заставка: ','Splash: '], ['NFC-чип: ','NFC chip: '], ['Команда: ','Command: '],
+  ['Показ слота: ','Show slot: '], ['Следующий слайд: ','Next slide: '], ['Заливка: ','Fill: '], ['Заставка: ','Splash: '], ['Поиск метки: ','Find tag: '], ['NFC-чип: ','NFC chip: '], ['Команда: ','Command: '],
+  ['максимальная вспышка LED (8 с)','max-power LED sequence (8 s)'], ['поиск метки','find tag'],
   ['Метка перезагружается; подключитесь заново через несколько секунд','Tag is rebooting; reconnect in a few seconds'],
   ['Экран обновлён','Screen updated'], ['Ошибка обновления экрана: ','Screen update error: '],
   ['экран: обновление закончено — ','screen: update finished — '], ['успешно','success'], ['ОШИБКА ','ERROR '], [', источник: ',', source: '],
@@ -447,7 +452,7 @@ const EN_JS = new Map([
   ['Экран обновляется: ','Updating screen: '], ['ожидание','waiting'], ['включение и сброс панели','power & reset'], ['идентификатор панели','panel ID'], ['чтение OTP','reading OTP'],
   ['инициализация','init'], ['передача изображения','sending image'], ['включение DC/DC','DC/DC on'], ['смена изображения (≈ 19 с)','refresh (~19 s)'], ['остановка DC/DC','DC/DC off'], ['выключение','power off'],
   ['не запускалось','never run'], ['идёт обновление','updating'], ['готово','done'], ['ошибка','error'], ['нет','none'], ['да','yes'], ['заливка','fill'], ['заставка','splash'], ['демо','demo'], ['следующий','next'], ['показ','show'], ['проверка','verify'], ['настройки','settings'], ['перезагрузка','reboot'], ['стирание слайдов','erase slides'], ['команда','command'],
-  ['BUSY панели не поднялся после сброса','panel BUSY did not rise'], ['ID чипа панели не 0x0D04','panel ID is not 0x0D04'], ['OTP: таймаут','OTP timeout'], ['OTP: таймаут в конце','OTP end timeout'], ['нет метки в OTP','no OTP marker'], ['BUSY после второго сброса','BUSY after 2nd reset'], ['инициализация: таймаут','init timeout'], ['DC/DC: таймаут','DC/DC timeout'], ['обновление: таймаут','refresh timeout'], ['отключение DC/DC: таймаут','DC/DC off timeout'], ['flash не отвечает при выводе слайда','flash error during slide draw'],
+  ['BUSY панели не поднялся после сброса','panel BUSY did not rise'], ['ID чипа панели не 0x0B04 / 0x0D04','panel ID is not 0x0B04 / 0x0D04'], ['OTP: таймаут','OTP timeout'], ['OTP: таймаут в конце','OTP end timeout'], ['нет метки в OTP','no OTP marker'], ['BUSY после второго сброса','BUSY after 2nd reset'], ['инициализация: таймаут','init timeout'], ['DC/DC: таймаут','DC/DC timeout'], ['обновление: таймаут','refresh timeout'], ['отключение DC/DC: таймаут','DC/DC off timeout'], ['flash не отвечает при выводе слайда','flash error during slide draw'],
   ['Показано','Shown'], ['Ошибка панели','Panel error'], ['Обновлений с запуска','Updates'], ['Расхождений CRC слота','Slot CRC errors'], ['До автосмены','Next slide in'], ['Работает','Uptime'],
   ['Экран обновляется (','Updating screen ('], ['Следующая смена через ','Next slide in '], ['Автосмена выключена. ','Auto advance off. '], ['Показано: ','Shown: '],
   ['включение питания','power-on'], ['сброс по выводу RESET','RESET pin'], ['выход из EM4','EM4 wake'], ['сторожевой таймер','watchdog'], ['просадка питания','brown-out'], ['зависание ядра','core lockup'], ['программный сброс','software reset'], ['ошибка питания DECOUPLE','DECOUPLE error'], ['не определён','unknown'],
@@ -456,7 +461,9 @@ const EN_JS = new Map([
   ['Последнее обновление панели','Last panel update'], [' с на смену картинки',' s'], ['Интервал соединения','Connection interval'], ['Соединений с запуска','Connections'], ['Уровень сигнала (последний)','Last RSSI'], [' дБм',' dBm'], ['Мощность передатчика','TX power'], ['Сторожевой таймер','Watchdog'], ['включён (8 с)','on (8 s)'], ['выключен','off'], ['Журнал настроек (счётчик записей)','Settings log count'],
   ['батарея ','battery '], ['батарея: не измерена','battery: n/a'], [', низкий заряд',', low'], [', критический',', critical'], ['панель ','panel '], [' В',' V'],
   ['температура кристалла: ещё не измерена','die temp: n/a'], ['температура кристалла: ','die temp: '], ['; в экран ушло ','; sent to panel: '],
-  ['Процессор 38,4 МГц','CPU 38.4 MHz'], [' · флеш для слайдов: занято ',' · slide flash: used '], [' из 10 (',' of 10 ('], [' КиБ), свободно ',' KiB), free '], [' КиБ из 450 КиБ',' KiB of 450 KiB'],
+  ['Процессор 38,4 МГц','CPU 38.4 MHz'], [' · флеш для слайдов: занято ',' · slide flash: used '], [' из ',' of '], [' КиБ), свободно ',' KiB), free '], [' КиБ из ',' KiB of '], [' КиБ',' KiB'],
+  [' слотов во внешней flash метки без сжатия (28 КиБ каждый). Миниатюры запоминаются в браузере (IndexedDB).',' uncompressed slots in external flash (28 KiB each). Thumbnails are cached in IndexedDB.'],
+  [' слотов',' slots'],
   ['фактически ','actual '], [' в слайд-шоу',' in slideshow'], ['совпадает с запомненным','matches saved'], ['в метке другое','different in tag'], ['в метке чужое','foreign in tag'], ['показан','shown'], ['пусто','empty'], ['нет данных с метки','no tag data'], ['запись ','record '], [' Б, не кадр',' B, not a frame'],
   ['касаний с запуска: ','taps since boot: '],
   [' выбран для загрузки',' selected for upload'], ['Редактор кадра · слот ','Frame editor · slot '], ['занят','used'],
@@ -475,6 +482,7 @@ const EN_JS = new Map([
 const EN_HTML = new Map([
   ["не подключено","not connected"], ["Подключиться","Connect"], ["Переподключиться","Reconnect"], ["Отключиться","Disconnect"],
   ["Все устройства","All devices"], ["Установить приложение","Install app"], ["работает офлайн","works offline"],
+  ["Найти метку","Find tag"], ["Найти метку (LED)","Find tag (LED flash)"], ["Вспышка всех светодиодов на полной мощности","Flash all LEDs at max power in sequence"],
   ["Страница сохранена в браузере и откроется без интернета","Saved in browser and works offline"],
   ["Показать в окне выбора все Bluetooth-устройства без фильтра по имени","Show all Bluetooth devices without name filter"],
   ["Установить как приложение: откроется в своём окне и будет работать без интернета","Install as app: opens in its own window and works offline"],
@@ -492,7 +500,7 @@ const EN_HTML = new Map([
   ["Скрыть подсказку","Hide guide"],
   ["Слоты и слайды","Slots & slides"], ["Обновить","Refresh"], ["Следующий сейчас","Next now"], ["Выбрать слайды","Select slides"], ["Стереть все","Erase all"],
   ["Выбрать все","Select all"], ["Снять","Clear"], ["Удалить выбранные","Forget selected"],
-  ["Десять слотов во внешней flash метки без сжатия. Миниатюры запоминаются в браузере (IndexedDB).","Ten uncompressed slots in external flash. Thumbnails are cached in IndexedDB."],
+  ["Слоты во внешней flash метки без сжатия. Миниатюры запоминаются в браузере (IndexedDB).","Uncompressed slots in external flash. Thumbnails are cached in IndexedDB."],
   ["Свободные слоты","Free slots"], ["Редактор кадра","Frame editor"], ["Скрыть","Hide"],
   ["Открыть картинку…","Open image…"], ["Вставить","Paste"], ["Текст","Text"], ["Пример","Example"],
   ["Тестовые шаблоны","Test patterns"], ["Калибровка","Calibration"], ["Проверка","Check"], ["ТВ-таблица","TV chart"], ["Тест ориентации (F)","Orientation test (F)"],
@@ -520,6 +528,9 @@ const EN_HTML = new Map([
   ["Поворот 180°","Rotate 180°"], ["переворачивать всё на экране (метка в корпусе)","rotate entire display (tag in case)"],
   ["Датчик экрана","Panel sensor"], ["брать температуру панели с её встроенного датчика","read temperature from panel built-in sensor"],
   ["Глубокий сон EM2","Deep sleep EM2"], ["экономить батарею, когда окно Bluetooth закрыто","save battery when BLE window is closed"],
+  ["Заставка при запуске","Boot splash"], ["рисовать заставку после включения питания","draw splash screen on power-up"],
+  ["Светодиоды","Status LEDs"], ["индикация BLE и обновления экрана (снять для скрытого режима)","BLE & refresh indicator blinks (uncheck for stealth mode)"],
+  ["Яркость LED","LED brightness"], ["Низкая (~3%)","Low (~3%)"], ["Средняя (~12%)","Medium (~12%)"], ["Высокая (~35%)","High (~35%)"], ["Максимум (100%)","Max (100%)"],
   ["NFC-касание","NFC tap"], ["касание телефоном листает слайд","phone tap advances slide"], ["Батарея","Battery"],
   ["порог","low"], ["В, крит.","V, crit."], ["В","V"],
   ["Применить и сохранить в метке","Save settings to tag"], ["Прочитать из метки","Read from tag"],
@@ -576,7 +587,8 @@ function i18nNode(n) {
   }
 }
 
-const W = 480, H = 232, LINE_BYTES = H >> 2, FRAME = W * LINE_BYTES, SLOTS = 8, OTA_APP_ADDR = 0x06000, OTA_STAGE_ADDR = 0x22000, OTA_MAX = 114688;
+const W = 480, H = 232, LINE_BYTES = H >> 2, FRAME = W * LINE_BYTES, MAX_SLOTS = 10, OTA_APP_ADDR = 0x06000, OTA_STAGE_ADDR = 0x22000, OTA_MAX = 114688;
+let SLOTS = 8;
 const PAGE_FW_MAJOR = 2, PAGE_FW_MINOR = 0;
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1130,7 +1142,7 @@ const LIB = {
         r.onerror = () => rej(r.error);
       });
     } catch (e) { this.db = null; log(TT('библиотека: IndexedDB недоступна')); }
-    for (let s = 1; s <= SLOTS; s++) { const r = await this.get(s); if (r) this.mem.set(s, r); }
+    for (let s = 1; s <= MAX_SLOTS; s++) { const r = await this.get(s); if (r) this.mem.set(s, r); }
   },
   tx(mode, fn) {
     return new Promise((res, rej) => {
@@ -1154,16 +1166,16 @@ const LIB = {
 };
 
 const SVC = '53455300-0300-4f45-5000-534c49444500', RXC = '53455301-0300-4f45-5000-534c49444500', TXC = '53455302-0300-4f45-5000-534c49444500';
-let dev = null, rx = null, tx = null, queue = [], waiter = null, stopFlag = false, busy = false;
+let dev = null, rx = null, tx = null, gattReady = false, queue = [], waiter = null, stopFlag = false, busy = false;
 let fwMismatch = false, dangerUntil = 0, eraseArmUntil = 0, rebootArmUntil = 0, forgetArm = { s: 0, t: 0 };
 let selMode = false, maskT = 0;
 const selSet = new Set();
-const tag = { slots: new Array(SLOTS + 1).fill(null), cfg: null, st: null, hw: {}, batt: null, verify: null, statusAt: 0 };
+const tag = { slots: new Array(MAX_SLOTS + 1).fill(null), cfg: null, st: null, hw: {}, batt: null, verify: null, statusAt: 0, flKb: 0 };
 function resetTagState() {
-  tag.slots = new Array(SLOTS + 1).fill(null); tag.cfg = null; tag.st = null; tag.hw = {}; tag.batt = null; tag.verify = null; tag.statusAt = 0;
+  tag.slots = new Array(MAX_SLOTS + 1).fill(null); tag.cfg = null; tag.st = null; tag.hw = {}; tag.batt = null; tag.verify = null; tag.statusAt = 0; tag.flKb = 0;
   fwMismatch = false; dangerUntil = 0; queue = [];
 }
-const connected = () => !!(dev && dev.gatt && dev.gatt.connected);
+const connected = () => !!(gattReady && dev && dev.gatt && dev.gatt.connected && rx);
 
 function onNotify(e) {
   const v = e.target.value, a = new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
@@ -1183,19 +1195,33 @@ async function expect(pred, ms) {
 let gattChain = Promise.resolve();
 function send(arr, resp) {
   const v = new Uint8Array(arr);
-  const run = () => resp ? rx.writeValueWithResponse(v) : rx.writeValueWithoutResponse(v);
+  const run = () => {
+    const ch = rx;
+    if (!ch || !connected()) return Promise.reject(new Error(TT('отключено')));
+    return resp ? ch.writeValueWithResponse(v) : ch.writeValueWithoutResponse(v);
+  };
   const p = gattChain.then(run, run);
   gattChain = p.catch(() => {});
   return p;
 }
 async function sendRetry(arr, resp) {
-  for (let i = 0; i < 5; i++) { try { await send(arr, resp); return; } catch (e) { await sleep(20 * (i + 1)); } }
+  for (let i = 0; i < 5; i++) {
+    if (!connected()) throw new Error(TT('отключено'));
+    try { await send(arr, resp); return; } catch (e) { if (!connected()) throw e; await sleep(20 * (i + 1)); }
+  }
   await send(arr, resp);
 }
-const cmd = (arr, what) => sendRetry(arr, true).catch(e => { log((what || TT('команда')) + ': ' + e.message); toast(TT('Ошибка связи: ') + e.message, true); });
+const cmd = (arr, what) => {
+  if (!connected()) return Promise.resolve();
+  return sendRetry(arr, true).catch(e => {
+    if (!connected()) return;
+    log((what || TT('команда')) + ': ' + e.message);
+    toast(TT('Ошибка связи: ') + e.message, true);
+  });
+};
 
 const PN_STATE = ['не запускалось', 'идёт обновление', 'готово', 'ошибка'];
-const PN_ERR = { 0: 'нет', 1: 'BUSY панели не поднялся после сброса', 2: 'ID чипа панели не 0x0D04', 3: 'OTP: таймаут', 4: 'OTP: таймаут в конце', 5: 'нет метки в OTP', 6: 'BUSY после второго сброса', 7: 'инициализация: таймаут', 8: 'DC/DC: таймаут', 9: 'обновление: таймаут', 10: 'отключение DC/DC: таймаут', 11: 'flash не отвечает при выводе слайда' };
+const PN_ERR = { 0: 'нет', 1: 'BUSY панели не поднялся после сброса', 2: 'ID чипа панели не 0x0B04 / 0x0D04', 3: 'OTP: таймаут', 4: 'OTP: таймаут в конце', 5: 'нет метки в OTP', 6: 'BUSY после второго сброса', 7: 'инициализация: таймаут', 8: 'DC/DC: таймаут', 9: 'обновление: таймаут', 10: 'отключение DC/DC: таймаут', 11: 'flash не отвечает при выводе слайда' };
 const PN_SRC = ['—', 'заставка', 'слот', 'заливка', 'демо'];
 const RES_TXT = ['запущено (около 30 с)', 'экран ещё обновляется', 'в слоте нет кадра 480×232', 'flash занята', 'опасная команда заблокирована: приложите телефон к метке (NFC) и повторите в течение 60 с'];
 const STEP_PCT = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 25, 28, 55, 78, 80, 82, 84, 86, 90, 95, 100, 100];
@@ -1231,6 +1257,10 @@ function handle(a) {
         toast(TT('NFC-чип: ') + (TT(RES_TXT[a[2]]) || (TT('код ') + a[2])), true);
         break;
       }
+      if (a[1] === 0x3A) {
+        toast(TT('Поиск метки: ') + (a[2] === 0 ? TT('максимальная вспышка LED (8 с)') : (TT(RES_TXT[a[2]]) || a[2])), a[2] !== 0);
+        break;
+      }
       toast(({ 0x32: TT('Показ слота: '), 0x33: TT('Следующий слайд: '), 0x38: TT('Заливка: '), 0x39: TT('Заставка: '), 0x3F: TT('NFC-чип: ') }[a[1]] || TT('Команда: ')) + (TT(RES_TXT[a[2]]) || a[2]), a[2] !== 0);
       setTimeout(() => { if (connected() && !busy) cmd([0x30]); }, 400);
       break;
@@ -1262,6 +1292,11 @@ function handle(a) {
       tag.hw[a[1]] = a;
       if (a[1] === 0) { fwMismatch = (a[2] !== PAGE_FW_MAJOR || a[3] < PAGE_FW_MINOR); renderWarn(); renderWiz(); }
       if (a[1] === 1 && a.length > 14 && a[14] === 1) { dangerUntil = 0; renderDanger(); }
+      if (a[1] === 2 && a.length >= 18 && a[15] >= 1 && a[15] <= MAX_SLOTS) {
+        tag.flKb = u16(a, 16);
+        if (SLOTS !== a[15]) { SLOTS = a[15]; fillSlotSelect(); renderTiles(); }
+        renderSlotsNote(); renderHwLine();
+      }
       renderHw();
       break;
     case 0xB7:
@@ -1290,16 +1325,34 @@ function handle(a) {
   }
 }
 
+function clearGatt() {
+  gattReady = false;
+  rx = null;
+  if (tx) {
+    try { tx.removeEventListener('characteristicvaluechanged', onNotify); } catch (e) {}
+    tx = null;
+  }
+}
 async function attachAndInit() {
-  const srv = await dev.gatt.connect(), svc = await srv.getPrimaryService(SVC);
-  rx = await svc.getCharacteristic(RXC);
-  if (tx) tx.removeEventListener('characteristicvaluechanged', onNotify);
-  tx = await svc.getCharacteristic(TXC);
-  tx.addEventListener('characteristicvaluechanged', onNotify);
-  await tx.startNotifications();
-  resetTagState();
-  setConn(true); log(TT('связь установлена'));
-  for (const c of [[0x35], [0x31], [0x30], [0x37]]) { await sleep(150); if (!connected()) break; await cmd(c); }
+  clearGatt();
+  try {
+    const srv = await dev.gatt.connect(), svc = await srv.getPrimaryService(SVC);
+    const nextRx = await svc.getCharacteristic(RXC);
+    const nextTx = await svc.getCharacteristic(TXC);
+    nextTx.addEventListener('characteristicvaluechanged', onNotify);
+    await nextTx.startNotifications();
+    rx = nextRx;
+    tx = nextTx;
+    gattReady = true;
+    resetTagState();
+    setConn(true); log(TT('связь установлена'));
+    for (const c of [[0x35], [0x31], [0x30], [0x37]]) { await sleep(150); if (!connected()) break; await cmd(c); }
+  } catch (e) {
+    clearGatt();
+    try { if (dev && dev.gatt && dev.gatt.connected) dev.gatt.disconnect(); } catch (_) {}
+    setConn(false);
+    throw e;
+  }
 }
 async function connect() {
   if (!navigator.bluetooth) { toast(TT('Web Bluetooth недоступен в этом браузере'), true); return; }
@@ -1329,6 +1382,7 @@ async function reconnect() {
   }
 }
 function onDisc() {
+  clearGatt();
   log(TT('соединение закрыто'));
   clearNfcTimer(); nfcPending = false; NFC.bkBusy = false; NFC.op = null;
   dangerUntil = 0; eraseArmUntil = 0; rebootArmUntil = 0;
@@ -1343,11 +1397,13 @@ function setConn(on) {
   $('bReconn').disabled = on;
   $('bDisc').hidden = !on;
   $('bDisc').disabled = !on;
+  $('bFindHead').hidden = !on;
+  $('bFindHead').disabled = !on;
   $('cAllDev').disabled = on;
   $('cfgNeedConn').hidden = on;
-  for (const id of ['bSlots', 'bNext', 'bEraseAll', 'bShowNext', 'bSplash', 'bReboot', 'bHw', 'bCfg', 'bCfgGet', 'bNfcSnap', 'bNfcStop', 'bNfcGet']) $(id).disabled = !on;
+  for (const id of ['bSlots', 'bNext', 'bEraseAll', 'bShowNext', 'bSplash', 'bFindTag', 'bReboot', 'bHw', 'bCfg', 'bCfgGet', 'bNfcSnap', 'bNfcStop', 'bNfcGet']) $(id).disabled = !on;
   document.querySelectorAll('.fill').forEach(b => b.disabled = !on);
-  for (const id of ['cEn', 'cMode', 'cInt', 'cIntCustom', 'cTemp', 'cTx', 'cClean', 'cCleanMode', 'cRot', 'cTAuto', 'cDeep', 'cNfc', 'cBattLow', 'cBattCrit']) $(id).disabled = !on;
+  for (const id of ['cEn', 'cMode', 'cInt', 'cIntCustom', 'cTemp', 'cTx', 'cClean', 'cCleanMode', 'cRot', 'cTAuto', 'cDeep', 'cBootSplash', 'cLedOn', 'cLedBri', 'cNfc', 'cBattLow', 'cBattCrit']) $(id).disabled = !on;
   if (on) { fillCfg(); renderBatt(); }
   updateUpButtons(); updateOtaButtons(); nfcButtons();
   renderTiles(); renderHeadPills(); renderDanger(); renderWarn(); renderHint(); renderWiz();
@@ -1404,7 +1460,9 @@ function renderHw() {
   }
   if (h[2]) {
     const j = hex(h[2].slice(2, 5));
-    add(TT('Внешняя flash (JEDEC)'), j === '00 00 00' ? TT('ещё не читалась') : j + (j === 'ef 40 13' ? ' (Winbond 4 Mbit)' : ''));
+    const jMap = { 'ef 30 12': 'Winbond W25X20CL 256 KiB', 'ef 40 13': 'Winbond 512 KiB', 'ef 30 13': 'Winbond W25X40CL 512 KiB', 'ef 40 14': 'Winbond 1 MiB' };
+    const flExtra = h[2].length >= 18 ? ' (' + u16(h[2], 16) + TT(' КиБ') + ', ' + h[2][15] + TT(' слотов') + ')' : (jMap[j] ? ' (' + jMap[j] + ')' : '');
+    add(TT('Внешняя flash (JEDEC)'), j === '00 00 00' ? TT('ещё не читалась') : j + flExtra);
     add(TT('Панель'), TT('ID чипа 0x') + u16(h[2], 5).toString(16).padStart(4, '0') + (u16(h[2], 5) === 0x0B04 ? ' (PDi 3.5" BWRY)' : u16(h[2], 5) === 0x0D04 ? ' (PDi 5.9" BWRY)' : '') + TT(', обновлений ') + u16(h[2], 12) + TT(', расхождений CRC ') + h[2][14]);
     add(TT('Последнее обновление панели'), u32(h[2], 8) ? (u32(h[2], 8) / 1000).toFixed(1) + TT(' с на смену картинки') : '—');
   }
@@ -1417,12 +1475,16 @@ function renderHw() {
     add(TT('Журнал настроек (счётчик записей)'), String(h[3][12]));
   }
 }
+function renderSlotsNote() {
+  const el = $('slotsNote');
+  if (el) el.textContent = SLOTS + TT(' слотов во внешней flash метки без сжатия (28 КиБ каждый). Миниатюры запоминаются в браузере (IndexedDB).');
+}
 function renderHwLine() {
   const el = $('hwLine'); el.hidden = !connected(); if (el.hidden) return;
   let known = 0, used = 0;
   for (let s = 1; s <= SLOTS; s++) if (tag.slots[s]) { known++; if (tag.slots[s].valid) used++; }
   let t = TT('Процессор 38,4 МГц');
-  if (known === 10) t += TT(' · флеш для слайдов: занято ') + used + TT(' из 10 (') + used * 45 + TT(' КиБ), свободно ') + (10 - used) * 45 + TT(' КиБ из 450 КиБ');
+  if (known === SLOTS) t += TT(' · флеш для слайдов: занято ') + used + TT(' из ') + SLOTS + ' (' + used * 28 + TT(' КиБ), свободно ') + (SLOTS - used) * 28 + TT(' КиБ из ') + SLOTS * 28 + TT(' КиБ');
   el.textContent = t;
 }
 function renderHeadPills() {
@@ -1574,6 +1636,7 @@ function renderTiles() {
 $('bSlots').onclick = () => cmd([0x31]);
 $('bNext').onclick = $('bShowNext').onclick = () => cmd([0x33], TT('следующий'));
 $('bSplash').onclick = () => cmd([0x39], TT('заставка'));
+$('bFindTag').onclick = $('bFindHead').onclick = () => cmd([0x3A, 8], TT('поиск метки'));
 $('bHw').onclick = () => { tag.hw = {}; renderHw(); cmd([0x37], 'hw'); };
 document.querySelectorAll('.fill').forEach(b => b.onclick = () => cmd([0x38, +b.dataset.c], TT('заливка')));
 $('bEraseAll').onclick = () => {
@@ -1617,8 +1680,11 @@ function fillCfg() {
   $('cClean').disabled = !on || c.clean === undefined; $('cClean').value = c.clean === undefined ? '' : String(c.clean);
   $('cCleanMode').disabled = !on || c.cleanMode === undefined; $('cCleanMode').value = String(c.cleanMode === undefined ? 0 : c.cleanMode);
   const fOff = !on || c.flags === undefined;
-  $('cDeep').disabled = $('cTAuto').disabled = $('cRot').disabled = fOff;
+  $('cDeep').disabled = $('cTAuto').disabled = $('cRot').disabled = $('cBootSplash').disabled = $('cLedOn').disabled = $('cLedBri').disabled = fOff;
   $('cDeep').checked = !!(c.flags & 1); $('cTAuto').checked = !!(c.flags & 4); $('cRot').checked = !!(c.flags & 8);
+  $('cBootSplash').checked = !!(c.flags & 32);
+  $('cLedOn').checked = !(c.flags & 16);
+  $('cLedBri').value = String(((c.flags || 0) >> 6) & 3);
   $('cFlagInfo').textContent = c.flags === undefined ? TT('нужна прошивка 2.0') : TT('Все режимы по умолчанию выключены. Глубокий сон действует, когда окно Bluetooth закрыто; после касания телефона метка просыпается. Датчик температуры: перед каждым обновлением экрана метка читает температуру у самой панели (при отказе берёт температуру кристалла). Поворот на 180° переворачивает всё, что рисует панель со следующего обновления.');
   $('cNfc').disabled = !on || c.nfc === undefined; $('cNfc').checked = !!c.nfc;
   $('cNfcInfo').textContent = c.nfc === undefined ? TT('нужна прошивка 1.7 или новее') : TT('касаний с запуска: ') + c.taps;
@@ -1630,7 +1696,7 @@ function sendCfgObj(c) {
   const bl = c.battLow !== undefined ? c.battLow : tag.batt && tag.batt.low;
   const bc = c.battCrit !== undefined ? c.battCrit : tag.batt && tag.batt.crit;
   if (arr.length === 12 && bl !== undefined && bc !== undefined) arr.push(bl & 255, bc & 255);
-  if (arr.length === 14 && c.flags !== undefined) arr.push(c.flags & 15);
+  if (arr.length === 14 && c.flags !== undefined) arr.push(c.flags & 0xFD);
   return cmd(arr, TT('настройки'));
 }
 async function sendCfg() {
@@ -1644,7 +1710,13 @@ async function sendCfg() {
   const lv = parseFloat($('cBattLow').value), cv = parseFloat($('cBattCrit').value);
   const bl = tag.batt ? (Number.isFinite(lv) ? clamp(Math.round((lv * 1000 - 2000) / 10), 10, 200) : tag.batt.low) : undefined;
   const bc = tag.batt ? (Number.isFinite(cv) ? clamp(Math.round((cv * 1000 - 2000) / 10), 5, 200) : tag.batt.crit) : undefined;
-  const flags = c.flags === undefined ? undefined : (c.flags & 2) | ($('cDeep').checked ? 1 : 0) | ($('cTAuto').checked ? 4 : 0) | ($('cRot').checked ? 8 : 0);
+  const flags = c.flags === undefined ? undefined :
+    ($('cDeep').checked ? 1 : 0) |
+    ($('cTAuto').checked ? 4 : 0) |
+    ($('cRot').checked ? 8 : 0) |
+    ($('cLedOn').checked ? 0 : 16) |
+    ($('cBootSplash').checked ? 32 : 0) |
+    ((+$('cLedBri').value & 3) << 6);
   await sendCfgObj({
     en: $('cEn').checked, mode: +$('cMode').value, interval: inter, mask: c.mask,
     temp: clamp(parseInt($('cTemp').value, 10) || 0, -20, 60), tx: parseInt($('cTx').value, 10),
@@ -1827,7 +1899,7 @@ $('bNfcRestore').onclick = () => { const d = nfcStock(); if (d) nfcWriteNdef(d, 
 $('bNfcUnlock').onclick = () => { if (!connected() || NFC.bkBusy) return; NFC.bkBusy = true; NFC.op = { what: 'unlock' }; NFC.st = null; nfcPending = true; armNfcTimer(); nfcButtons(); $('nfcOut2').textContent = '...'; cmd([0x3F, 0x22, 0xA5, 0xAA], TT('NFC-чип')); };
 for (const id of ['nfcUrl', 'nfcSsid', 'nfcPass', 'nfcAuth', 'nfcUnOk']) $(id).addEventListener('input', nfcButtons);
 $('nfcKind').addEventListener('change', nfcKindUi);
-$('nfcUrl').value = (() => { try { if (/^https?:$/.test(location.protocol)) return location.origin + location.pathname.replace(/index\.html$/, ''); } catch (e) {} return 'https://steanlab.github.io/gecko-slide/'; })();
+$('nfcUrl').value = (() => { try { if (/^https?:$/.test(location.protocol)) return location.origin + location.pathname.replace(/index\.html$/, ''); } catch (e) {} return 'https://dimitriedinu.github.io/gecko-slide/'; })();
 function renderNfc2(quiet) {
   const st = NFC.st, got = NFC.bk.filter(Boolean).length, L = [];
   if (got) L.push('backup: ' + got + '/59');
@@ -2037,7 +2109,7 @@ function applyLang() {
   if (keep.cInt) $('cInt').value = keep.cInt;
   if (keep.cTx) $('cTx').value = keep.cTx;
   fillCfg(); renderBatt();
-  renderTiles(); renderTag(); renderSlideInfo(); renderHw();
+  renderTiles(); renderSlotsNote(); renderTag(); renderSlideInfo(); renderHw();
   renderDanger(); renderWarn(); setConn(connected());
   nfcKindUi(); renderNfc(); renderNfc2(true);
   if (!otaBuf) $('otaInfo').textContent = TT('файл не выбран');

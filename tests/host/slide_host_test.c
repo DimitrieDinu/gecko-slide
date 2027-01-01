@@ -11,10 +11,13 @@
 #include "ble_ll.h"
 #include "ble_diag.h"
 #include "ble_sys.h"
+#include "ble_led.h"
 
 volatile ble_diag_t g_diag;
 volatile fl_result_t fl_res; volatile bool fl_done;
-static uint8_t mem[FL_SIZE];
+static uint8_t mem[FL_MAX_SIZE];
+static uint32_t g_fl_size = 0x40000u;
+static uint8_t g_fl_slots = 8u;
 static uint32_t lo, hi;
 static int fl_state;            // 0 idle, 1 erasing, 2 programming
 static uint32_t fl_addr; static uint8_t fl_page[256];
@@ -22,6 +25,15 @@ static int erase_count, prog_count, range_violations;
 static uint32_t now_us;
 static bool g_up_idle = true, g_connected;
 static int8_t last_tx;
+static int led_en_set = -1, led_bri_set = -1;
+
+uint32_t fl_size(void)     { return g_fl_size; }
+uint8_t  fl_slots(void)    { return g_fl_slots; }
+uint32_t fl_test_lo(void)  { return FL_SLOT_BASE((uint32_t)g_fl_slots + 1u); }
+uint32_t fl_test_end(void) { return g_fl_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_a(void)    { return g_fl_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_b(void)    { return g_fl_size - FL_SECTOR; }
+void led_set_config(bool enabled, uint8_t brightness) { led_en_set = enabled ? 1 : 0; led_bri_set = brightness; }
 
 uint32_t RAIL_GetTime(void) { return now_us; }
 static uint8_t ent_byte = 0x40;
@@ -103,7 +115,9 @@ int main(void)
   slide_init();
   const slide_cfg_t *c = slide_cfg();
   uint16_t all_mask = (uint16_t)((1u << (FL_SLOTS + 1u)) - 2u);
-  CHECK(c->enabled == 1 && c->mode == 0 && c->interval_min == 60 && c->mask == all_mask && c->temp_c == 25 && c->tx_dbm == 6 && c->clean_n == 10, "defaults wrong");
+  CHECK(c->enabled == 1 && c->mode == 0 && c->interval_min == 60 && c->mask == all_mask && c->temp_c == 25 && c->tx_dbm == 6 && c->clean_n == 10 && c->flags == 0, "defaults wrong");
+  CHECK(led_en_set == 1 && led_bri_set == 0, "default LED config wrong (%d %d)", led_en_set, led_bri_set);
+  CHECK(slide_next_in_s() == 3600u, "countdown must start on cold boot when boot splash is disabled (%u)", slide_next_in_s());
   for (int i = 1; i <= (int)FL_SLOTS; i++) CHECK(!slide_slot(i)->show, "slot %d should be empty", i);
 
   // slots 2, 4, 5, FL_SLOTS are complete frames, slot 6 is a 10 KB test upload, slot 1 has a record with a bad size, slot 7 oversize
@@ -117,7 +131,9 @@ int main(void)
   CHECK(slide_slot(FL_SLOTS)->show && !slide_slot(7)->valid, "last slot / oversize slot 7");
   CHECK(g_diag.sl_valid == ((1u << 2) | (1u << 4) | (1u << 5) | (1u << FL_SLOTS)), "diag valid mask %x", g_diag.sl_valid);
 
-  // boot splash running: the countdown starts when it is finished
+  // boot splash enabled: countdown stays off while the boot splash is running, then starts when it finishes
+  { slide_cfg_t bs = *slide_cfg(); bs.flags |= SLIDE_FLAG_BOOT_SPLASH; slide_set_cfg(&bs); tick(200); }
+  slide_init();
   panel_show_splash();
   tick(1000);
   CHECK(slide_next_in_s() == 0xFFFFFFFFu, "countdown must not run during the first update (%u)", slide_next_in_s());
@@ -151,7 +167,7 @@ int main(void)
   slide_cfg_t n2 = *slide_cfg(); n2.nfc = 1; n2.clean_n = 0; n2.interval_min = 5; n2.mask = (1u << 4) | (1u << 5); n2.mode = 1; n2.temp_c = -3; n2.tx_dbm = -8;
   slide_set_cfg(&n2); tick(200);
   CHECK(last_tx == -8, "TX power not applied (%d)", last_tx);
-  CHECK(prog_count == 2 && erase_count == 0, "first save (after the entry with the new secret): %d programs %d erases", prog_count, erase_count);
+  CHECK(prog_count == 3 && erase_count == 0, "first save (after secret + boot splash toggle): %d programs %d erases", prog_count, erase_count);
   CHECK(slide_next_in_s() <= 300 && slide_next_in_s() > 290, "countdown restarted with the new interval: %u", slide_next_in_s());
   uint8_t sec0[8]; memcpy(sec0, slide_secret(), 8);
   CHECK(sec0[0] == 0x40 && sec0[7] == 0x47, "secret made from the entropy source on the first start (%02x..%02x)", sec0[0], sec0[7]);
@@ -182,9 +198,10 @@ int main(void)
   // out of range values are clamped
   slide_cfg_t bad = { 2, 3, 5000, 0xFFFF, 120, 100, 0, 9, 255, 255, 255, 255 }; bad.clean_n = 255; bad.flags = 0xFF; slide_set_cfg(&bad);
   CHECK(slide_cfg()->enabled == 1 && slide_cfg()->mode == 1 && slide_cfg()->interval_min == 1440 && slide_cfg()->mask == all_mask && slide_cfg()->temp_c == 60 && slide_cfg()->tx_dbm == 20 && slide_cfg()->clean_n == 250, "clamping");
-  CHECK(slide_cfg()->flags == 15, "flags clamped to the four defined bits: %u", slide_cfg()->flags);
+  CHECK(slide_cfg()->flags == SLIDE_FLAGS_MASK, "flags clamped to defined bits (0x%02x): 0x%02x", SLIDE_FLAGS_MASK, slide_cfg()->flags);
+  CHECK(led_en_set == 0 && led_bri_set == 3, "LED stealth + max brightness flags (%d %d)", led_en_set, led_bri_set);
   CHECK(rot_set == 1, "bit 3 turns the panel rotation on");
-  { slide_cfg_t r = *slide_cfg(); r.flags = 7; slide_set_cfg(&r); CHECK(rot_set == 0, "bit 3 clear turns it off"); r.flags = 8; slide_set_cfg(&r); CHECK(rot_set == 1, "bit 3 alone turns it on"); }
+  { slide_cfg_t r = *slide_cfg(); r.flags = (uint8_t)(2u << SLIDE_FLAG_LED_BRI_SH); slide_set_cfg(&r); CHECK(rot_set == 0 && led_en_set == 1 && led_bri_set == 2, "rot off + LED on high brightness"); r.flags = SLIDE_FLAG_ROTATE_180; slide_set_cfg(&r); CHECK(rot_set == 1, "bit 3 alone turns it on"); }
   bad.nfc = 7; slide_set_cfg(&bad); CHECK(slide_cfg()->nfc == 1, "nfc flag clamped to 1");
   // auto mode off
   bad.enabled = 0; bad.interval_min = 1; slide_set_cfg(&bad); CHECK(slide_next_in_s() == 0xFFFFFFFFu, "auto off must disable the countdown");
@@ -229,6 +246,17 @@ int main(void)
     CHECK(slide_cfg()->batt_low == 70 && slide_cfg()->batt_crit <= slide_cfg()->batt_low, "bad thresholds sanitised (%u %u)", slide_cfg()->batt_low, slide_cfg()->batt_crit);
     batt_host_mv = 3000; batt_measure_now(slide_uptime_s()); batt_measure_now(slide_uptime_s());
     CHECK(batt_level() == BATT_OK, "battery ok again");
+  }
+  // 512 KiB / 10-slot runtime autodetect geometry
+  {
+    g_fl_size = 0x80000u; g_fl_slots = 10u;
+    memset(mem, 0xFF, sizeof mem);
+    slide_init();
+    CHECK(slide_cfg()->mask == 0x7FEu, "512 KiB default mask should cover slots 1..10 (0x%x)", slide_cfg()->mask);
+    make_record(10, SLIDE_FRAME_BYTES, 0x10101010);
+    slide_rescan(); tick(400);
+    CHECK(slide_slot(10)->show && slide_show(10) == SLR_OK, "slot 10 usable on 512 KiB flash");
+    tick(31000);
   }
   printf(fails ? "FAILED (%d)\n" : "ALL OK\n", fails);
   return fails != 0;

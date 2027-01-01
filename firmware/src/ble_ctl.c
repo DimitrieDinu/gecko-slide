@@ -12,6 +12,7 @@
 #include "ble_ll.h"
 #include "ble_diag.h"
 #include "ble_nfc.h"
+#include "ble_led.h"
 #include "rail.h"
 
 #define PACE_US 12000u            // minimum time between two notifications of a burst
@@ -87,6 +88,10 @@ bool ctl_write(const uint8_t *v, uint8_t len)
       break;
     case 0x39:
       queue_result(0x39, panel_busy() ? SLR_PANEL_BUSY : (panel_show_splash() ? SLR_OK : SLR_PANEL_BUSY));
+      break;
+    case 0x3A:
+      led_find_start(len >= 2 ? v[1] : 8u);
+      queue_result(0x3A, SLR_OK);
       break;
     case 0x3F:
       if (len < 2) { queue_result(0x3F, SLR_BAD_SLOT); break; }
@@ -216,7 +221,10 @@ static void send_hw(uint8_t idx)
       r[5] = (uint8_t)g_diag.pn_chip; r[6] = (uint8_t)(g_diag.pn_chip >> 8);
       r[7] = panel_error(); wr32(r + 8, g_diag.pn_refresh_ms);
       r[12] = (uint8_t)panel_count(); r[13] = (uint8_t)(panel_count() >> 8); r[14] = (uint8_t)g_diag.pn_crc_bad;
-      att_notify(r, 15);
+      r[15] = fl_slots();
+      r[16] = (uint8_t)(fl_size() >> 10);
+      r[17] = (uint8_t)(fl_size() >> 18);
+      att_notify(r, 18);
       break;
     default:
       wr32(r + 2, g_diag.interval_us); r[6] = (uint8_t)g_diag.conns; r[7] = (uint8_t)(g_diag.conns >> 8);

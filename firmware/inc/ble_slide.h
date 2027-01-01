@@ -10,18 +10,28 @@
 
 #define SLIDE_FRAME_BYTES 27840u    // 480 x 232 x 2 bpp (V300 3.5" BWRY)
 
+// slide_cfg_t.flags bits (persisted in settings log; old v2.4 saves have bits 4..7 = 0)
+#define SLIDE_FLAG_DEEP_SLEEP  (1u << 0)  // EM2 deep sleep when BLE access window is closed
+#define SLIDE_FLAG_AUTO_TEMP   (1u << 2)  // read temperature from panel's built-in sensor
+#define SLIDE_FLAG_ROTATE_180  (1u << 3)  // rotate display 180 degrees
+#define SLIDE_FLAG_LED_OFF     (1u << 4)  // stealth mode: disable runtime status LEDs (0 = ON)
+#define SLIDE_FLAG_BOOT_SPLASH (1u << 5)  // draw boot splash on power-up (0 = OFF)
+#define SLIDE_FLAG_LED_BRI_MSK 0xC0u      // bits 6..7: status LED brightness (0=low, 1=med, 2=high, 3=max)
+#define SLIDE_FLAG_LED_BRI_SH  6u
+#define SLIDE_FLAGS_MASK       0xFDu      // all defined bits (bit 1 reserved)
+
 typedef struct {
   uint8_t  enabled;        // 1 = change the slide automatically
   uint8_t  mode;           // 0 = in order, 1 = random
   uint16_t interval_min;   // 1..1440 minutes between slide changes (measured from the end of the previous panel update)
-  uint16_t mask;           // bit n (1..10) = slot n takes part in the slideshow
+  uint16_t mask;           // bit n (1..FL_SLOTS) = slot n takes part in the slideshow
   int8_t   temp_c;         // temperature handed to the panel (waveform choice)
   int8_t   tx_dbm;         // Bluetooth transmit power request, dBm (RAIL clips it to what the chip can do)
   uint8_t  nfc;            // 1 = a tap of a phone on the NFC chip also shows the next slide (a tap always opens the Bluetooth window, see ble_acc)
   uint8_t  clean_mode;     // what a full-screen cleaning does: 0 white, 1 black then white, 2 full cycle black, white, red, yellow, white (about 2 minutes)
   uint8_t  batt_low;       // battery warning threshold: 2000 + 10 * value millivolts (default 70 = 2.70 V)
   uint8_t  batt_crit;      // critical threshold, same scale (default 50 = 2.50 V): automatic slide changes and cleaning stop
-  uint8_t  flags;          // bit 0: deep sleep (EM2); bit 2: temp from panel sensor; bit 3: rotate 180 degrees
+  uint8_t  flags;          // SLIDE_FLAG_* bitfield
   uint8_t  clean_n;        // 0 = never; otherwise after every N slide changes the next change is preceded by a white full-screen update (cleans ghosts)
 } slide_cfg_t;
 

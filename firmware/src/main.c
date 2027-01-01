@@ -10,6 +10,7 @@
 #include "em_cmu.h"
 #include "em_gpio.h"
 #include "ble_nfc.h"
+#include "ble_flash.h"
 
 void app_init(void);
 void app_process_action(void);
@@ -65,11 +66,13 @@ int main(void)
         uint64_t k0 = sl_sleeptimer_get_tick_count64();
         if (sl_sleeptimer_restart_timer_ms(&wake_timer, DEEP_MS, wake_cb, NULL, 0, 0) == SL_STATUS_OK) {
           nfc_deep_prep(true);
+          fl_deep_prep(true);
           pa8_exti(true);
           sl_power_manager_remove_em_requirement(SL_POWER_MANAGER_EM1);
           sl_power_manager_sleep();
           sl_power_manager_add_em_requirement(SL_POWER_MANAGER_EM1);
           pa8_exti(false);
+          fl_deep_prep(false);
           nfc_deep_prep(false);
           sl_sleeptimer_stop_timer(&wake_timer);
         }

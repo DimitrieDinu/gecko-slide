@@ -186,7 +186,9 @@ void app_init(void)
   { uint8_t eui[8]; sys_eui64(eui); acc_init(eui, slide_secret()); acc_open(0, ACC_BOOT_S); }     // identity needs the secret from the settings flash
   led_init();
   led_boot_sequence();
-  // panel_start() disabled for V300 3.5" (RFRTx066A) OTA shim: keep EPD power PC6 OFF until 3.5" panel driver is ready
+  if (PANEL_SPLASH_ENABLE && (slide_cfg()->flags & SLIDE_FLAG_BOOT_SPLASH)) {
+    panel_start();
+  }
   sys_watchdog_start();    // from here on the main loop has to run: it feeds the watchdog
 }
 
@@ -211,6 +213,8 @@ void app_process_action(void)
     led_poll(LED_MODE_OTA_REBOOT);
   } else if (!up_idle()) {
     led_poll(LED_MODE_TRANSFER);
+  } else if (panel_busy()) {
+    led_poll(LED_MODE_REFRESH);
   } else if (ll_connected()) {
     led_poll(LED_MODE_CONNECTED);
   } else if (acc_is_open(slide_uptime_s())) {
@@ -281,7 +285,7 @@ void app_process_action(void)
 // closed (the radio is idle, see the s_silent branch above), no panel / flash / scan / NFC job and no upload runs.
 bool app_deep_ok(void)
 {
-  if (ll_connected() || panel_busy() || slide_flash_busy() || slide_scanning() || !up_idle() || !slide_deep_ok() || !nfc_deep_ok()) return false;
+  if (ll_connected() || panel_busy() || slide_flash_busy() || slide_scanning() || !up_idle() || !slide_deep_ok() || !nfc_deep_ok() || led_find_active()) return false;
   if (acc_is_open(slide_uptime_s())) return false;
   return s_silent;
 }

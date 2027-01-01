@@ -34,7 +34,13 @@ int16_t sys_temp_dc(void) { return g_chip_dc; }
 bool ll_connected(void) { return g_connected; }
 uint32_t ll_free_us(void) { return g_connected ? g_free_us : 1000000u; }
 // flash model for the slot source
-static uint8_t flash_mem[FL_SIZE];
+static uint8_t flash_mem[FL_MAX_SIZE];
+uint32_t fl_size(void)     { return 0x40000u; }
+uint8_t  fl_slots(void)    { return 8u; }
+uint32_t fl_test_lo(void)  { return FL_SLOT_BASE(9u); }
+uint32_t fl_test_end(void) { return 0x3E000u; }
+uint32_t fl_cfg_a(void)    { return 0x3E000u; }
+uint32_t fl_cfg_b(void)    { return 0x3F000u; }
 static int flash_deny_pct;         // percent of reads that fail ("flash busy")
 static bool flash_dead;
 bool fl_read_page(uint32_t a, uint8_t *b, uint32_t n)

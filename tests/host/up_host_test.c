@@ -18,7 +18,14 @@ bool ota_commit(uint32_t t, uint32_t c) { (void)t; (void)c; return true; }
 void slide_rescan(void) {} bool panel_busy(void) { return false; } bool slide_flash_busy(void) { return false; } bool panel_flash_busy(void) { return false; }   // stage 4 modules: not part of this test
 volatile ble_diag_t g_diag;
 volatile fl_result_t fl_res; volatile bool fl_done;
-static uint8_t mem[FL_SIZE]; static uint32_t lo, hi; static int deny_pct; static unsigned rnd(void);
+static uint8_t mem[FL_MAX_SIZE]; static uint32_t lo, hi; static int deny_pct; static unsigned rnd(void);
+static uint32_t g_fl_size = 0x40000u; static uint8_t g_fl_slots = 8u;
+uint32_t fl_size(void)     { return g_fl_size; }
+uint8_t  fl_slots(void)    { return g_fl_slots; }
+uint32_t fl_test_lo(void)  { return FL_SLOT_BASE((uint32_t)g_fl_slots + 1u); }
+uint32_t fl_test_end(void) { return g_fl_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_a(void)    { return g_fl_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_b(void)    { return g_fl_size - FL_SECTOR; }
 void fl_init(void) { memset(mem, 0xFF, sizeof(mem)); lo = FL_TEST_LO; hi = FL_TEST_END; } bool fl_busy(void) { return false; } void fl_poll(void) {}
 void fl_set_range(uint32_t l, uint32_t h) { lo = l; hi = h; }
 bool fl_start_info(void){return true;}
@@ -35,7 +42,7 @@ static int run(uint32_t total, int p_loss_chunk, int seed, int mode)
 {
   srand(seed);
   const uint8_t slot = (seed == 3) ? FL_SLOTS : 3;            // the last slot too
-  static uint8_t img[FL_SIZE]; for (uint32_t i = 0; i < total; i++) img[i] = (uint8_t)(rnd() >> 8);
+  static uint8_t img[FL_MAX_SIZE]; for (uint32_t i = 0; i < total; i++) img[i] = (uint8_t)(rnd() >> 8);
   uint32_t want = up_crc32(0, img, total);
   up_reset(); nh = nt = 0;
   deny_pct = mode ? 30 : 0;
@@ -122,6 +129,15 @@ int main(void)
     if (nt != 1 || nq[0][0] != 0xA5 || nq[0][1] != 0 || nq[0][2] != FL_SLOTS) { printf("FAIL: erase-all answer\n"); bad++; }
     for (uint32_t n = 1; n <= FL_SLOTS; n++) if (mem[FL_SLOT_BASE(n) + FL_SLOT_REC] != 0xFF || mem[FL_SLOT_BASE(n)] != 0x55) { printf("FAIL: erase-all slot %u\n", n); bad++; break; }
     if (!up_idle()) { printf("FAIL: erase-all leaves up busy\n"); bad++; }
+  }
+  { // 512 KiB / 10-slot runtime autodetect geometry
+    g_fl_size = 0x80000u; g_fl_slots = 10u;
+    int r = run(27840, 10, 3, 1);
+    if (r) { printf("FAIL: 10-slot upload slot 10 code %d\n", r); bad++; }
+    up_reset(); nh = nt = 0;
+    uint8_t b_over[7] = { 0x10, 1, 0x00, 0x60, 0, 0, 11 };
+    up_write(b_over, 7);
+    if (nt != 1 || nq[0][1] != 1) { printf("FAIL: slot 11 accepted in 10-slot mode\n"); bad++; }
   }
   printf(bad ? "%d FAILED\n" : "ALL OK\n", bad);
   return bad != 0;

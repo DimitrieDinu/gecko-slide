@@ -31,11 +31,35 @@ volatile bool fl_done;
 
 typedef enum { S_IDLE, S_ERASE_WAIT, S_ERASE_VERIFY, S_PROG_WAIT, S_PROG_VERIFY, S_SCAN } fl_state_t;
 static fl_state_t st;
-static uint32_t wr_lo = FL_TEST_LO, wr_hi = FL_TEST_END;
+static uint32_t geom_size = 0x40000u;                // default 256 KiB (W25X20CL); updated from JEDEC capacity byte
+static uint8_t  geom_slots = 8u;                     // 8 slots (256 KiB) or 10 slots (512 KiB+)
+static uint32_t wr_lo = 0x38000u, wr_hi = 0x3E000u;
 static uint32_t cur_addr, off, t0, last_sr_us;
 static uint8_t page_buf[FL_PAGE];
 static uint32_t half_cycles = 19u;
 static bool use_dwt;
+static bool fl_powered, fl_pwrup;
+static uint32_t fl_pwrup_us;
+
+uint32_t fl_size(void)     { return geom_size; }
+uint8_t  fl_slots(void)    { return geom_slots; }
+uint32_t fl_test_lo(void)  { return FL_SLOT_BASE((uint32_t)geom_slots + 1u); }
+uint32_t fl_test_end(void) { return geom_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_a(void)    { return geom_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_b(void)    { return geom_size - FL_SECTOR; }
+
+static void fl_update_geom(uint32_t jedec)
+{
+  uint8_t mfr = (uint8_t)(jedec >> 16);
+  uint8_t cap = (uint8_t)jedec;
+  if (mfr != 0x00u && mfr != 0xFFu && cap >= 0x13u && cap <= 0x18u) {
+    geom_size = 0x80000u;   // 512 KiB+ flash (e.g. W25Q40/W25X40/W25Q80) -> use 512 KiB layout, 10 slots
+    geom_slots = FL_MAX_SLOTS;
+  } else {
+    geom_size = 0x40000u;   // 256 KiB flash (e.g. W25X20CL EF 30 12) or fallback -> 8 slots
+    geom_slots = 8u;
+  }
+}
 
 static inline uint32_t irq_off(void) { uint32_t p = __get_PRIMASK(); __disable_irq(); return p; }
 static inline void irq_rest(uint32_t p) { if (!p) __enable_irq(); }
@@ -111,27 +135,72 @@ void fl_set_range(uint32_t lo, uint32_t hi) { wr_lo = lo; wr_hi = hi; }
 
 static void wait_us(uint32_t us) { uint32_t t = RAIL_GetTime(); while ((uint32_t)(RAIL_GetTime() - t) < us) { } }
 
-void fl_init(void)
+// Non-blocking power-on of external SPI flash (PA6 active LOW -> Q2 P-MOSFET).
+// Returns true once VCC has settled for 5 ms and 0xAB release-power-down has run.
+static bool fl_ensure_power(void)
 {
-  wr_lo = FL_TEST_LO; wr_hi = FL_TEST_END;
+  if (fl_powered) return true;
+  if (!fl_pwrup) {
+    CMU->CLKEN0 |= CMU_CLKEN0_GPIO;
+    pin_clr(PWR_PORT, PWR_PIN);
+    setmode(PWR_PORT, PWR_PIN, 4);
+    pin_set(CS_PORT, CS_PIN);
+    pin_clr(CLK_PORT, CLK_PIN);
+    pin_clr(MOSI_PORT, MOSI_PIN);
+    setmode(CS_PORT, CS_PIN, 4);
+    setmode(CLK_PORT, CLK_PIN, 4);
+    setmode(MOSI_PORT, MOSI_PIN, 4);
+    setmode(MISO_PORT, MISO_PIN, 1);
+    fl_pwrup_us = RAIL_GetTime();
+    fl_pwrup = true;
+    return false;
+  }
+  if ((uint32_t)(RAIL_GetTime() - fl_pwrup_us) < 5000u) return false;
+  if (ll_connected() && ll_free_us() < 1500u) return false;
+  cmd0(0xAB);
+  wait_us(60);
+  fl_pwrup = false;
+  fl_powered = true;
+  return true;
+}
+
+static void fl_power_off(void)
+{
+  if (st != S_IDLE) return;
   CMU->CLKEN0 |= CMU_CLKEN0_GPIO;
-  dwt_init();
-  // Enable external SPI flash power switch (PA6 active LOW on RFRTx066A)
-  pin_clr(PWR_PORT, PWR_PIN);
-  setmode(PWR_PORT, PWR_PIN, 4);
-  wait_us(5000);
-  pin_set(CS_PORT, CS_PIN);
+  // Drive SPI outputs LOW and disable MISO input so zero current leaks into unpowered chip ESD diodes
+  pin_clr(CS_PORT, CS_PIN);
   pin_clr(CLK_PORT, CLK_PIN);
+  pin_clr(MOSI_PORT, MOSI_PIN);
   setmode(CS_PORT, CS_PIN, 4);
   setmode(CLK_PORT, CLK_PIN, 4);
   setmode(MOSI_PORT, MOSI_PIN, 4);
-  setmode(MISO_PORT, MISO_PIN, 1);
+  setmode(MISO_PORT, MISO_PIN, 0);
+  pin_set(PWR_PORT, PWR_PIN);            // PA6 HIGH -> Q2 OFF (0 uA external flash draw)
+  setmode(PWR_PORT, PWR_PIN, 4);
+  fl_powered = false;
+  fl_pwrup = false;
+}
+
+void fl_deep_prep(bool enter)
+{
+  if (enter) fl_power_off();
+  // On wake: remain powered OFF lazily until a flash operation actually runs.
+}
+
+void fl_init(void)
+{
+  CMU->CLKEN0 |= CMU_CLKEN0_GPIO;
+  dwt_init();
   st = S_IDLE;
   fl_done = false;
-  cmd0(0xAB);
-  wait_us(60);
-  fl_start_info();
-  fl_done = false;
+  if (!ll_connected()) {
+    while (!fl_ensure_power()) { }
+    (void)fl_start_info();
+    fl_done = false;
+  }
+  wr_lo = fl_test_lo();
+  wr_hi = fl_test_end();
 }
 
 bool fl_busy(void) { return st != S_IDLE; }
@@ -158,6 +227,7 @@ static void begin_op(uint8_t op)
 bool fl_start_info(void)
 {
   if (st != S_IDLE) return false;
+  if (!fl_ensure_power()) return false;
   begin_op(1);
   uint32_t p = irq_off();
   cs_low(); wbyte(0x9F);
@@ -165,6 +235,7 @@ bool fl_start_info(void)
   cs_high();
   irq_rest(p);
   fl_res.jedec = (a << 16) | (b << 8) | c;
+  fl_update_geom(fl_res.jedec);
   fl_res.sr1_last = (uint8_t)rd_reg(0x05);
   fl_res.sr2 = (uint8_t)rd_reg(0x35);
   fl_res.sr3 = (uint8_t)rd_reg(0x15);
@@ -177,6 +248,7 @@ bool fl_start_info(void)
 bool fl_start_erase(uint32_t addr)
 {
   if (st != S_IDLE || (addr & (FL_SECTOR - 1u)) || addr < wr_lo || addr >= wr_hi) return false;
+  if (!fl_ensure_power()) return false;
   if (ll_free_us() < 1500u) return false;
   begin_op(2);
   cur_addr = addr;
@@ -196,6 +268,7 @@ bool fl_start_erase(uint32_t addr)
 bool fl_start_program(uint32_t addr, const uint8_t *data)
 {
   if (st != S_IDLE || (addr & (FL_PAGE - 1u)) || addr < wr_lo || addr >= wr_hi) return false;
+  if (!fl_ensure_power()) return false;
   if (ll_free_us() < SLICE_PAGE_US) return false;
   begin_op(3);
   memcpy(page_buf, data, FL_PAGE);
@@ -217,7 +290,8 @@ bool fl_start_program(uint32_t addr, const uint8_t *data)
 
 bool fl_start_scan(uint32_t addr)
 {
-  if (st != S_IDLE || (addr & (FL_SECTOR - 1u)) || addr >= FL_SIZE) return false;
+  if (st != S_IDLE || (addr & (FL_SECTOR - 1u)) || addr >= fl_size()) return false;
+  if (!fl_ensure_power()) return false;
   begin_op(4);
   cur_addr = addr;
   off = 0;
@@ -241,6 +315,7 @@ static uint32_t read_slice(uint32_t a, const uint8_t *cmp)
 
 void fl_poll(void)
 {
+  if (fl_pwrup) (void)fl_ensure_power();
   if (st == S_IDLE) return;
   uint32_t now = RAIL_GetTime();
   switch (st) {
@@ -282,7 +357,8 @@ void fl_poll(void)
 
 bool fl_read_page(uint32_t addr, uint8_t *buf, uint32_t n)
 {
-  if (st != S_IDLE || n > FL_PAGE || addr + n > FL_SIZE) return false;
+  if (st != S_IDLE || n > FL_PAGE || addr + n > fl_size()) return false;
+  if (!fl_ensure_power()) return false;
   if (ll_free_us() < (n > 32u ? SLICE_READ_US : 800u)) { DIAG_INC(fl_blocked); return false; }
   uint32_t p = irq_off();
   cs_low(); wbyte(0x03); addr3(addr);
@@ -295,6 +371,7 @@ bool fl_read_page(uint32_t addr, uint8_t *buf, uint32_t n)
 void fl_diag(uint32_t addr, uint8_t out[12]);
 void fl_diag(uint32_t addr, uint8_t out[12])
 {
+  while (!fl_ensure_power()) { }
   uint32_t sv = half_cycles;
   cmd0(0xAB);
   wait_us(60);
