@@ -218,17 +218,24 @@ static void start_reset(pstate_t ret, uint8_t e)
   st = S_RST1;
 }
 
-// one panel line (64 bytes) of the current picture as the source holds it; false = not available right now (flash busy)
+// one panel line (PANEL_LINE_BYTES) of the current picture as the source holds it; false = not available right now (flash busy)
 static bool get_line_src(int l, uint8_t *out)
 {
   switch (src) {
     case PSRC_SLOT: {
-      int pi = l >> 2;
-      if (pg_idx != pi) {
-        if (!fl_read_page(FL_SLOT_BASE(slot_no) + (uint32_t)pi * 256u, pg, 256u)) return false;
-        pg_idx = pi;
+      uint32_t boff = (uint32_t)l * PANEL_LINE_BYTES;
+      int pi = (int)(boff >> 8);
+      uint32_t in_pg = boff & 0xFFu;
+      if (in_pg + PANEL_LINE_BYTES <= 256u) {
+        if (pg_idx != pi) {
+          if (!fl_read_page(FL_SLOT_BASE(slot_no) + (uint32_t)pi * 256u, pg, 256u)) return false;
+          pg_idx = pi;
+        }
+        memcpy(out, pg + in_pg, PANEL_LINE_BYTES);
+      } else {
+        // Line straddles a 256-byte flash page boundary (e.g. 58 B/line on 480x232)
+        if (!fl_read_page(FL_SLOT_BASE(slot_no) + boff, out, PANEL_LINE_BYTES)) return false;
       }
-      memcpy(out, pg + (l & 3) * PANEL_LINE_BYTES, PANEL_LINE_BYTES);
       run_crc = up_crc32(run_crc, out, PANEL_LINE_BYTES);
       return true;
     }
@@ -291,13 +298,8 @@ static void run(void)
       sda_output();
       g_diag.pn_chip = chip;
       if (chip != 0x0D04u && chip != 0x0B04u) { fail(E_CHIP); break; }
-      if (chip == 0x0B04u) {
-        cur_lines = 480;
-        cur_line_bytes = 58;          // 480 x 232 (2 bpp = 58 bytes/line = 27 840 B)
-      } else {
-        cur_lines = PANEL_LINES;
-        cur_line_bytes = PANEL_LINE_BYTES;
-      }
+      cur_lines = PANEL_LINES;
+      cur_line_bytes = PANEL_LINE_BYTES;
       pc_clr(DC_PIN);
       wbyte(0x90);                              // index only
       wbyte(0xA2);

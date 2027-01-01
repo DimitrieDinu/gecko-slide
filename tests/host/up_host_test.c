@@ -18,7 +18,7 @@ bool ota_commit(uint32_t t, uint32_t c) { (void)t; (void)c; return true; }
 void slide_rescan(void) {} bool panel_busy(void) { return false; } bool slide_flash_busy(void) { return false; } bool panel_flash_busy(void) { return false; }   // stage 4 modules: not part of this test
 volatile ble_diag_t g_diag;
 volatile fl_result_t fl_res; volatile bool fl_done;
-static uint8_t mem[0x80000]; static uint32_t lo, hi; static int deny_pct; static unsigned rnd(void);
+static uint8_t mem[FL_SIZE]; static uint32_t lo, hi; static int deny_pct; static unsigned rnd(void);
 void fl_init(void) { memset(mem, 0xFF, sizeof(mem)); lo = FL_TEST_LO; hi = FL_TEST_END; } bool fl_busy(void) { return false; } void fl_poll(void) {}
 void fl_set_range(uint32_t l, uint32_t h) { lo = l; hi = h; }
 bool fl_start_info(void){return true;}
@@ -35,7 +35,7 @@ static int run(uint32_t total, int p_loss_chunk, int seed, int mode)
 {
   srand(seed);
   const uint8_t slot = (seed == 3) ? 10 : 3;                  // the last slot too
-  static uint8_t img[0x80000]; for (uint32_t i = 0; i < total; i++) img[i] = (uint8_t)(rnd() >> 8);
+  static uint8_t img[FL_SIZE]; for (uint32_t i = 0; i < total; i++) img[i] = (uint8_t)(rnd() >> 8);
   uint32_t want = up_crc32(0, img, total);
   up_reset(); nh = nt = 0;
   deny_pct = mode ? 30 : 0;
@@ -78,7 +78,7 @@ static int run(uint32_t total, int p_loss_chunk, int seed, int mode)
         if (mode) {
           if (memcmp(mem + FL_SLOT_BASE(slot), img, total) != 0) return 5;
           if (memcmp(mem + FL_SLOT_BASE(slot) + FL_SLOT_REC, "SLD1", 4) != 0) return 8;                 // the record sits right behind the frame
-          for (uint32_t a = 0; a < 0x80000; a++) if ((a < FL_SLOT_BASE(slot) || a >= FL_SLOT_BASE(slot) + FL_SLOT_SIZE) && mem[a] != 0xFF) return 9;   // nothing outside the slot was touched
+          for (uint32_t a = 0; a < FL_SIZE; a++) if ((a < FL_SLOT_BASE(slot) || a >= FL_SLOT_BASE(slot) + FL_SLOT_SIZE) && mem[a] != 0xFF) return 9;   // nothing outside the slot was touched
           nh = nt; uint8_t vv[2] = { 0x24, slot }; up_write(vv, 2);
           for (int i = 0; i < 100000 && nh == nt; i++) up_poll();
           if (nh == nt || nq[nh % 64][0] != 0xA4 || nq[nh % 64][2] != 0) return 6;
@@ -96,19 +96,20 @@ static int run(uint32_t total, int p_loss_chunk, int seed, int mode)
 }
 int main(void)
 {
-  int bad = 0; uint32_t sizes[] = { 1, 16, 17, 255, 256, 257, 4096, 4097, 46080, 46081, 61440 };
+  int bad = 0; uint32_t sizes[] = { 1, 16, 17, 255, 256, 257, 4096, 4097, 27840, 27841, 32768 };
   for (unsigned s = 0; s < sizeof(sizes) / sizeof(*sizes); s++)
     for (int loss = 0; loss <= 30; loss += 10)
       for (int mode = 1; mode <= 1; mode++) for (int seed = 1; seed <= 3; seed++) { if (mode && sizes[s] > FL_SLOT_REC) continue; int r = run(sizes[s], loss, seed, mode); if (r) { printf("FAIL size %u loss %d seed %d mode %d code %d\n", sizes[s], loss, seed, mode, r); bad++; } }
   { // flash BEGIN refuses what does not fit the slot or a slot out of range
     up_reset(); nh = nt = 0;
-    uint8_t b1[7] = { 0x10, 1, 0x01, 0xB4, 0, 0, 3 };               // 46 081 bytes
+    uint32_t over = FL_SLOT_REC + 1u;
+    uint8_t b1[7] = { 0x10, 1, (uint8_t)over, (uint8_t)(over >> 8), 0, 0, 3 };
     up_write(b1, 7); if (nt != 1 || nq[0][1] != 1) { printf("FAIL: oversize accepted\n"); bad++; }
     up_reset(); nh = nt = 0;
-    uint8_t b2[7] = { 0x10, 1, 0x00, 0xB4, 0, 0, 11 };
-    up_write(b2, 7); if (nt != 1 || nq[0][1] != 1) { printf("FAIL: slot 11 accepted\n"); bad++; }
+    uint8_t b2[7] = { 0x10, 1, 0x00, 0x60, 0, 0, (uint8_t)(FL_SLOTS + 1u) };
+    up_write(b2, 7); if (nt != 1 || nq[0][1] != 1) { printf("FAIL: slot FL_SLOTS+1 accepted\n"); bad++; }
     up_reset(); nh = nt = 0;
-    uint8_t b3[7] = { 0x10, 1, 0x00, 0xB4, 0, 0, 0 };
+    uint8_t b3[7] = { 0x10, 1, 0x00, 0x60, 0, 0, 0 };
     up_write(b3, 7); if (nt != 1 || nq[0][1] != 1) { printf("FAIL: slot 0 accepted\n"); bad++; }
   }
   { // erase all slots: every record sector is erased, frames are left, a refused command changes nothing

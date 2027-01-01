@@ -17,7 +17,7 @@
 
 // panel pins (EFR32FG22 port C): SDA PC0, SCLK PC1, CS PC2, DC PC3, RST PC4, ON/OFF PC6; BUSY PA7 (input)
 
-#define PANEL_FRAME_BYTES 46080u
+#define PANEL_FRAME_BYTES 27840u    // 480 x 232 x 2 bpp (V300 3.5" BWRY, chip 0x0B04)
 
 typedef enum { PSRC_NONE = 0, PSRC_SPLASH = 1, PSRC_SLOT = 2, PSRC_FILL = 3 } panel_src_t;
 typedef enum { PST_IDLE = 0, PST_RUNNING = 1, PST_DONE_OK = 2, PST_DONE_ERR = 3 } panel_status_t;

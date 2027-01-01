@@ -33,7 +33,7 @@ int16_t sys_temp_dc(void) { return g_chip_dc; }
 bool ll_connected(void) { return g_connected; }
 uint32_t ll_free_us(void) { return g_connected ? g_free_us : 1000000u; }
 // flash model for the slot source
-static uint8_t flash_mem[0x80000];
+static uint8_t flash_mem[FL_SIZE];
 static int flash_deny_pct;         // percent of reads that fail ("flash busy")
 static bool flash_dead;
 bool fl_read_page(uint32_t a, uint8_t *b, uint32_t n)
@@ -96,7 +96,7 @@ static void byte_done(int dc, uint32_t v)
     if (v == 0x02) pending_busy_us = 1500000;
     if (v == 0xA5) pending_busy_us = 5000;
   } else {
-    if (last_cmd == 0x10) { if (nimg < 46080 + 64) img[nimg] = (uint8_t)v; nimg++; }
+    if (last_cmd == 0x10) { if (nimg < PANEL_FRAME_BYTES + 64) img[nimg] = (uint8_t)v; nimg++; }
     else if (ndata < 64) datab[ndata++] = (uint8_t)v;
     if (last_cmd == 0xA2 && ndata == 5) busy_until_us = t + 2000;
   }
@@ -178,7 +178,7 @@ static int run_once(const char *name, bool connected, uint32_t free_pattern, int
 {
   memset(modeL, 0, sizeof modeL); memset(modeH, 0, sizeof modeH); memset(dout, 0, sizeof dout);
   cycles = 0; extra_us = 5000000; busy_forever = true; busy_until_us = 0; prev_rst = prev_sclk = 0; nbits = 0; have_cmd = 0; violations = 0; pending_busy_us = 0;
-  img_active = 0; nimg = 0; memset(img, 0xEE, 46080 + 128);
+  img_active = 0; nimg = 0; memset(img, 0xEE, PANEL_FRAME_BYTES + 128);
   g_connected = connected; g_free_us = 0;
   char fn[64]; snprintf(fn, sizeof fn, "panel_cmds_%s.log", name);
   logf = fopen(fn, "w");
@@ -222,24 +222,24 @@ static int run_once(const char *name, bool connected, uint32_t free_pattern, int
     printf("      flash dead: error %u (expect 11), DC/DC command seen %d (expect 0), status %d\n", g_diag.pn_err, dcdc, (int)panel_status());
     return bad + (g_diag.pn_err != 11) + dcdc + (panel_status() != PST_DONE_ERR) + (pin(2, 6) != 1);
   }
-  bad += (g_diag.pn_err ? 1 : 0) + (nimg != 46080);
+  bad += (g_diag.pn_err ? 1 : 0) + (nimg != PANEL_FRAME_BYTES);
   if (kind == K_SLOT || kind == K_SLOT_BADCRC) {
-    int diff = memcmp(img, flash_mem + FL_SLOT_BASE(3), 46080);
+    int diff = memcmp(img, flash_mem + FL_SLOT_BASE(3), PANEL_FRAME_BYTES);
     printf("      slot frame equals flash content: %s | crc mismatch counter %u (expect %d)\n", diff ? "NO" : "yes", g_diag.pn_crc_bad, kind == K_SLOT_BADCRC);
     bad += (diff != 0) + (g_diag.pn_crc_bad != (kind == K_SLOT_BADCRC ? 1u : 0u));
   }
   if (kind == K_SLOT_ROT) {                     // the slot comes out turned by 180 degrees: line order and pixel order reversed; the CRC check is skipped for a turned picture
     int diff = 0;
-    for (int l = 0; l < PANEL_LINES; l++) for (int i = 0; i < 64; i++) {
-      uint8_t s = flash_mem[FL_SLOT_BASE(3) + (PANEL_LINES - 1 - l) * 64 + (63 - i)];
+    for (int l = 0; l < PANEL_LINES; l++) for (int i = 0; i < PANEL_LINE_BYTES; i++) {
+      uint8_t s = flash_mem[FL_SLOT_BASE(3) + (PANEL_LINES - 1 - l) * PANEL_LINE_BYTES + (PANEL_LINE_BYTES - 1 - i)];
       uint8_t want = (uint8_t)(((s & 3u) << 6) | ((s & 0xCu) << 2) | ((s & 0x30u) >> 2) | ((s >> 6) & 3u));
-      if (img[l * 64 + i] != want) diff++;
+      if (img[l * PANEL_LINE_BYTES + i] != want) diff++;
     }
     printf("      slot turned by 180 degrees: bytes that differ from the reversed flash content: %d (expect 0), crc mismatch counter %u (expect 0)\n", diff, g_diag.pn_crc_bad);
     bad += diff + (g_diag.pn_crc_bad != 0);
   }
   if (kind == K_FILL_WHITE) {
-    int nonwhite = 0; for (int i = 0; i < 46080; i++) if (img[i] != 0x55) nonwhite++;
+    int nonwhite = 0; for (int i = 0; i < PANEL_FRAME_BYTES; i++) if (img[i] != 0x55) nonwhite++;
     printf("      fill white: bytes that are not 0x55: %d (expect 0)\n", nonwhite);
     bad += nonwhite;
   }
@@ -249,16 +249,16 @@ static int run_once(const char *name, bool connected, uint32_t free_pattern, int
 int main(void)
 {
   init_regs();
-  img = (uint8_t *)malloc(46080 + 128);
+  img = (uint8_t *)malloc(PANEL_FRAME_BYTES + 128);
   srand(7);
   memset(flash_mem, 0xFF, sizeof flash_mem);
-  for (int i = 0; i < 46080; i++) flash_mem[FL_SLOT_BASE(3) + i] = (uint8_t)(rand() >> 7);
-  frame_crc = up_crc32(0, flash_mem + FL_SLOT_BASE(3), 46080);
+  for (int i = 0; i < (int)PANEL_FRAME_BYTES; i++) flash_mem[FL_SLOT_BASE(3) + i] = (uint8_t)(rand() >> 7);
+  frame_crc = up_crc32(0, flash_mem + FL_SLOT_BASE(3), PANEL_FRAME_BYTES);
   int bad = 0;
   bad += run_once("splash_adv", false, 0, K_SPLASH);
-  FILE *f = fopen("panel_image_adv.bin", "wb"); fwrite(img, 1, 46080, f); fclose(f);
+  FILE *f = fopen("panel_image_adv.bin", "wb"); fwrite(img, 1, PANEL_FRAME_BYTES, f); fclose(f);
   bad += run_once("splash_conn", true, 4, K_SPLASH);
-  f = fopen("panel_image_conn.bin", "wb"); fwrite(img, 1, 46080, f); fclose(f);
+  f = fopen("panel_image_conn.bin", "wb"); fwrite(img, 1, PANEL_FRAME_BYTES, f); fclose(f);
   flash_deny_pct = 0;
   bad += run_once("slot_adv", false, 0, K_SLOT);
   flash_deny_pct = 40;

@@ -14,7 +14,7 @@
 
 volatile ble_diag_t g_diag;
 volatile fl_result_t fl_res; volatile bool fl_done;
-static uint8_t mem[0x80000];
+static uint8_t mem[FL_SIZE];
 static uint32_t lo, hi;
 static int fl_state;            // 0 idle, 1 erasing, 2 programming
 static uint32_t fl_addr; static uint8_t fl_page[256];
@@ -102,19 +102,20 @@ int main(void)
   // blank flash: defaults
   slide_init();
   const slide_cfg_t *c = slide_cfg();
-  CHECK(c->enabled == 1 && c->mode == 0 && c->interval_min == 60 && c->mask == 0x7FE && c->temp_c == 25 && c->tx_dbm == 6 && c->clean_n == 10, "defaults wrong");
-  for (int i = 1; i <= 10; i++) CHECK(!slide_slot(i)->show, "slot %d should be empty", i);
+  uint16_t all_mask = (uint16_t)((1u << (FL_SLOTS + 1u)) - 2u);
+  CHECK(c->enabled == 1 && c->mode == 0 && c->interval_min == 60 && c->mask == all_mask && c->temp_c == 25 && c->tx_dbm == 6 && c->clean_n == 10, "defaults wrong");
+  for (int i = 1; i <= (int)FL_SLOTS; i++) CHECK(!slide_slot(i)->show, "slot %d should be empty", i);
 
-  // slots 2, 4, 5 are complete frames, slot 6 is a 10 KB test upload, slot 1 has a record with a bad size
-  make_record(2, 46080, 0x11111111); make_record(4, 46080, 0x22222222); make_record(5, 46080, 0x33333333); make_record(6, 10240, 0x44444444); make_record(1, 0x20000, 5); make_record(10, 46080, 0x55555555); make_record(8, 46081, 7);
+  // slots 2, 4, 5, FL_SLOTS are complete frames, slot 6 is a 10 KB test upload, slot 1 has a record with a bad size, slot 7 oversize
+  make_record(2, SLIDE_FRAME_BYTES, 0x11111111); make_record(4, SLIDE_FRAME_BYTES, 0x22222222); make_record(5, SLIDE_FRAME_BYTES, 0x33333333); make_record(6, 10240, 0x44444444); make_record(1, 0x20000, 5); make_record(FL_SLOTS, SLIDE_FRAME_BYTES, 0x55555555); make_record(7, FL_SLOT_REC + 1u, 7);
   slide_rescan(); tick(400);                                // the first entry (with the new secret) is being saved at the same time
   CHECK(!slide_scanning(), "scan did not finish");
   CHECK(slide_slot(2)->show && slide_slot(4)->show && slide_slot(5)->show, "complete slots not recognised");
   CHECK(slide_slot(6)->valid && !slide_slot(6)->show, "10 KB slot must be valid but not showable");
   CHECK(!slide_slot(1)->valid, "oversize record must be rejected");
   CHECK(slide_slot(4)->crc == 0x22222222, "crc not read");
-  CHECK(slide_slot(10)->show && !slide_slot(8)->valid, "slot 10 / oversize slot 8");
-  CHECK(g_diag.sl_valid == ((1u << 2) | (1u << 4) | (1u << 5) | (1u << 10)), "diag valid mask %x", g_diag.sl_valid);
+  CHECK(slide_slot(FL_SLOTS)->show && !slide_slot(7)->valid, "last slot / oversize slot 7");
+  CHECK(g_diag.sl_valid == ((1u << 2) | (1u << 4) | (1u << 5) | (1u << FL_SLOTS)), "diag valid mask %x", g_diag.sl_valid);
 
   // boot splash running: the countdown starts when it is finished
   panel_show_splash();
@@ -133,13 +134,13 @@ int main(void)
     seq[n++] = last_shown_slot;
     tick(31000);                                           // the update finishes
   }
-  CHECK(seq[0] == 2 && seq[1] == 4 && seq[2] == 5 && seq[3] == 10, "order %d %d %d %d", seq[0], seq[1], seq[2], seq[3]);
+  CHECK(seq[0] == 2 && seq[1] == 4 && seq[2] == 5 && seq[3] == FL_SLOTS, "order %d %d %d %d", seq[0], seq[1], seq[2], seq[3]);
 
   // manual commands
   tick(31000);
   CHECK(slide_show(3) == SLR_BAD_SLOT, "empty slot");
-  CHECK(slide_show(9) == SLR_BAD_SLOT, "slot 9");
-  CHECK(slide_show(11) == SLR_BAD_SLOT && slide_show(0) == SLR_BAD_SLOT, "slots 0 and 11");
+  CHECK(slide_show(7) == SLR_BAD_SLOT, "slot 7");
+  CHECK(slide_show(FL_SLOTS + 1u) == SLR_BAD_SLOT && slide_show(0) == SLR_BAD_SLOT, "slots 0 and FL_SLOTS+1");
   g_up_idle = false; CHECK(slide_show(4) == SLR_FLASH_BUSY, "flash busy while uploading"); g_up_idle = true;
   CHECK(slide_show(4) == SLR_OK, "show 4");
   CHECK(slide_show(5) == SLR_PANEL_BUSY && slide_next() == SLR_PANEL_BUSY, "panel busy");
@@ -180,7 +181,7 @@ int main(void)
   for (uint32_t a = 0; a < FL_TEST_LO; a++) { uint32_t o = a % FL_SLOT_SIZE; if (mem[a] != 0xFF && !(o >= FL_SLOT_REC && o < FL_SLOT_REC + 256)) { CHECK(0, "slot area modified at %x", a); break; } }
   // out of range values are clamped
   slide_cfg_t bad = { 2, 3, 5000, 0xFFFF, 120, 100, 0, 9, 255, 255, 255, 255 }; bad.clean_n = 255; bad.flags = 0xFF; slide_set_cfg(&bad);
-  CHECK(slide_cfg()->enabled == 1 && slide_cfg()->mode == 1 && slide_cfg()->interval_min == 1440 && slide_cfg()->mask == 0x7FE && slide_cfg()->temp_c == 60 && slide_cfg()->tx_dbm == 20 && slide_cfg()->clean_n == 250, "clamping");
+  CHECK(slide_cfg()->enabled == 1 && slide_cfg()->mode == 1 && slide_cfg()->interval_min == 1440 && slide_cfg()->mask == all_mask && slide_cfg()->temp_c == 60 && slide_cfg()->tx_dbm == 20 && slide_cfg()->clean_n == 250, "clamping");
   CHECK(slide_cfg()->flags == 15, "flags clamped to the four defined bits: %u", slide_cfg()->flags);
   CHECK(rot_set == 1, "bit 3 turns the panel rotation on");
   { slide_cfg_t r = *slide_cfg(); r.flags = 7; slide_set_cfg(&r); CHECK(rot_set == 0, "bit 3 clear turns it off"); r.flags = 8; slide_set_cfg(&r); CHECK(rot_set == 1, "bit 3 alone turns it on"); }
@@ -210,9 +211,9 @@ int main(void)
     y.clean_mode = 2; slide_set_cfg(&y); tick(200); f0 = fills; s0 = shows;
     CHECK(slide_clean(2) == SLR_OK, "manual cleaning starts"); for (int k = 0; k < 10; k++) tick(31000);
     CHECK(fills - f0 == 5 && shows == s0, "manual cleaning: five fills, no slide (%d, %d)", fills - f0, shows - s0);
-    // slot 10 takes part when its mask bit is set
-    y.clean_n = 0; y.mask = 1u << 10; slide_set_cfg(&y); tick(200);
-    CHECK(slide_next() == SLR_OK && last_shown_slot == 10, "slot 10 in the playlist (shown %d)", last_shown_slot); tick(31000);
+    // last slot takes part when its mask bit is set
+    y.clean_n = 0; y.mask = 1u << FL_SLOTS; slide_set_cfg(&y); tick(200);
+    CHECK(slide_next() == SLR_OK && last_shown_slot == FL_SLOTS, "last slot in the playlist (shown %d)", last_shown_slot); tick(31000);
   }
   // battery: critical level stops automatic changes and cleaning, manual change still works; thresholds are persisted and sanitised
   { extern uint16_t batt_host_mv;

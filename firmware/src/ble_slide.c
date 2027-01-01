@@ -57,7 +57,7 @@ static void set_defaults(slide_cfg_t *c)
   c->enabled = 1;
   c->mode = 0;
   c->interval_min = 60;
-  c->mask = 0x7FE;                         // slots 1..10
+  c->mask = (uint16_t)((1u << (FL_SLOTS + 1u)) - 2u);  // slots 1..FL_SLOTS
   c->clean_n = 10;
   c->clean_mode = 0;
   c->batt_low = 70;
@@ -75,7 +75,7 @@ static void sanitize(slide_cfg_t *c)
   c->nfc = c->nfc ? 1u : 0u;
   if (c->interval_min < 1u) c->interval_min = 1u;
   if (c->interval_min > 1440u) c->interval_min = 1440u;
-  c->mask &= 0x7FEu;
+  c->mask &= (uint16_t)((1u << (FL_SLOTS + 1u)) - 2u);
   if (c->clean_mode > 2u) c->clean_mode = 0u;
   if (c->batt_low < 10u || c->batt_low > 200u) c->batt_low = 70u;
   if (c->batt_crit < 5u || c->batt_crit > c->batt_low) c->batt_crit = c->batt_low < 50u ? c->batt_low : 50u;

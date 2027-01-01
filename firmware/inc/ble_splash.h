@@ -4,9 +4,9 @@
 
 #include <stdint.h>
 
-#define PANEL_LINES 720   // panel "lines" (the panel's long direction)
-#define PANEL_PIX   256   // pixels per line
-#define PANEL_LINE_BYTES 64
+#define PANEL_LINES 480   // panel "lines" (V300 3.5" long direction)
+#define PANEL_PIX   232   // pixels per line
+#define PANEL_LINE_BYTES 58
 
 // Mapping of the landscape picture (u = column 0..719, v = row 0..255) onto panel lines, see README_hardware_SES-V300.md:
 //   FPC end on the LEFT (default):  line = u,        pixel = 255 - v
