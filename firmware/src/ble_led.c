@@ -1,5 +1,7 @@
 // SES-imagotag V300 3.5" (RFRTx066A): onboard LED boost (U6 EN = PC7) + 4 low-side switches:
 //   PB1 = Green (Q7), PB2 = Red (Q6), PB3 = Blue (Q5), PB4 = White (Q4)
+// Brightness dimming: keep U6 boost (PC7) steady during an active blink window and PWM the
+// low-side cathode switches (PB1..PB4) at ~3-5% duty so LEDs are eye-friendly without fighting U6.
 #include "ble_led.h"
 #include "ble_sys.h"
 #include "rail.h"
@@ -15,6 +17,9 @@
 #define LED_WHITE_BIT (1u << 4) // PB4
 #define LED_ALL_MASK  (LED_GREEN_BIT | LED_RED_BIT | LED_BLUE_BIT | LED_WHITE_BIT)
 
+// Low-side PWM pulse width (us) per ~2 ms main-loop tick (~2.5% duty = ~40x dimmer)
+#define LED_PWM_PULSE_US 45u
+
 static void set_pushpull(uint32_t port, uint32_t pin)
 {
   if (pin < 8u) {
@@ -24,24 +29,45 @@ static void set_pushpull(uint32_t port, uint32_t pin)
   }
 }
 
-static void led_set_mask(uint32_t mask)
+static inline void wait_us(uint32_t us)
 {
-  mask &= LED_ALL_MASK;
-  if (mask == 0u) {
+  uint32_t t0 = RAIL_GetTime();
+  while ((uint32_t)(RAIL_GetTime() - t0) < us) { }
+}
+
+static void boost_set(bool on)
+{
+  if (on) {
+    GPIO->P_SET[LED_EN_PORT].DOUT = (1u << LED_EN_PIN);
+  } else {
     GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK;
     GPIO->P_CLR[LED_EN_PORT].DOUT = (1u << LED_EN_PIN);
-  } else {
-    GPIO->P_SET[LED_EN_PORT].DOUT = (1u << LED_EN_PIN);
-    GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK & ~mask;
-    GPIO->P_SET[LED_PORT].DOUT = mask;
   }
 }
 
-static void wait_ms(uint32_t ms)
+// Drive dimmed low-side PWM for duration_ms (blocking, used only during boot sequence)
+static void led_pwm_blocking(uint32_t mask, uint32_t duration_ms)
 {
-  uint32_t t0 = RAIL_GetTime();
-  uint32_t us = ms * 1000u;
-  while ((uint32_t)(RAIL_GetTime() - t0) < us) { }
+  mask &= LED_ALL_MASK;
+  if (mask == 0u) {
+    boost_set(false);
+    for (uint32_t ms = 0; ms < duration_ms; ms++) {
+      sys_feed();
+      wait_us(1000u);
+    }
+    return;
+  }
+  boost_set(true);
+  // 1 kHz PWM at 4.5% duty (45 us ON, 955 us OFF) on low-side switches PB1..PB4
+  for (uint32_t ms = 0; ms < duration_ms; ms++) {
+    sys_feed();
+    GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK & ~mask;
+    GPIO->P_SET[LED_PORT].DOUT = mask;
+    wait_us(LED_PWM_PULSE_US);
+    GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK;
+    wait_us(1000u - LED_PWM_PULSE_US);
+  }
+  boost_set(false);
 }
 
 void led_init(void)
@@ -58,29 +84,22 @@ void led_init(void)
 
 void led_boot_sequence(void)
 {
-  // Quick R -> G -> B -> W chase, then 3-blink version signature derived from FW_VERSION
-  static const uint32_t seq[] = {
+  // Dimmed R -> G -> B -> W chase, then 3-blink version signature derived from FW_VERSION
+  static const uint32_t seq[4] = {
     LED_RED_BIT, LED_GREEN_BIT, LED_BLUE_BIT, LED_WHITE_BIT
   };
   static const uint32_t palette[4] = {
     LED_RED_BIT, LED_GREEN_BIT, LED_BLUE_BIT, LED_WHITE_BIT
   };
   for (uint32_t i = 0; i < 4u; i++) {
-    sys_feed();
-    led_set_mask(seq[i]);
-    wait_ms(40u);
-    led_set_mask(0u);
-    wait_ms(25u);
+    led_pwm_blocking(seq[i], 55u);
+    led_pwm_blocking(0u, 30u);
   }
-  wait_ms(100u);
-  // Version signature: 3 distinct color flashes based on (MAJOR, MINOR, PATCH)
+  led_pwm_blocking(0u, 120u);
   uint32_t sig = ((uint32_t)FW_VERSION_MAJOR * 13u) ^ ((uint32_t)FW_VERSION_MINOR * 7u) ^ ((uint32_t)FW_VERSION_PATCH * 3u);
   for (uint32_t i = 0; i < 3u; i++) {
-    sys_feed();
-    led_set_mask(palette[(sig >> (i * 2u)) & 3u]);
-    wait_ms(180u);
-    led_set_mask(0u);
-    wait_ms(120u);
+    led_pwm_blocking(palette[(sig >> (i * 2u)) & 3u], 200u);
+    led_pwm_blocking(0u, 120u);
   }
 }
 
@@ -88,6 +107,7 @@ void led_poll(led_mode_t mode)
 {
   static led_mode_t last_mode = LED_MODE_OFF;
   static uint32_t t_origin = 0u;
+  static uint32_t t_last_pwm = 0u;
   uint32_t now = RAIL_GetTime();
 
   if (mode != last_mode) {
@@ -104,31 +124,44 @@ void led_poll(led_mode_t mode)
       break;
 
     case LED_MODE_ADVERTISING:
-      // Gentle Blue heartbeat: 15 ms ON every 1500 ms
-      if ((dt_ms % 1500u) < 15u) {
+      // Dim Blue heartbeat: 60 ms blink every 1500 ms
+      if ((dt_ms % 1500u) < 60u) {
         mask = LED_BLUE_BIT;
       }
       break;
 
     case LED_MODE_CONNECTED:
-      // Gentle Green pulse: 20 ms ON every 2500 ms
-      if ((dt_ms % 2500u) < 20u) {
+      // Dim Green pulse: 80 ms blink every 2500 ms
+      if ((dt_ms % 2500u) < 80u) {
         mask = LED_GREEN_BIT;
       }
       break;
 
     case LED_MODE_TRANSFER:
-      // Fast alternating Blue / White (100 ms each) during OTA or upload
-      mask = ((dt_ms / 100u) & 1u) ? LED_WHITE_BIT : LED_BLUE_BIT;
+      // Dim alternating Blue / White (120 ms each) during OTA or upload
+      mask = ((dt_ms / 120u) & 1u) ? LED_WHITE_BIT : LED_BLUE_BIT;
       break;
 
     case LED_MODE_OTA_REBOOT:
-      // Rapid Green + White flash (60 ms ON / 60 ms OFF) right before OTA reboot
+      // Dim rapid Green + White flash right before OTA reboot
       if ((dt_ms % 120u) < 60u) {
         mask = LED_GREEN_BIT | LED_WHITE_BIT;
       }
       break;
   }
 
-  led_set_mask(mask);
+  if (mask == 0u) {
+    boost_set(false);
+    return;
+  }
+
+  // Keep U6 boost steady ON during the blink window, emit a 45 us low-side PWM pulse every 1.5 ms (~3% duty)
+  boost_set(true);
+  if ((uint32_t)(now - t_last_pwm) >= 1500u) {
+    t_last_pwm = now;
+    GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK & ~mask;
+    GPIO->P_SET[LED_PORT].DOUT = mask;
+    wait_us(LED_PWM_PULSE_US);
+    GPIO->P_CLR[LED_PORT].DOUT = LED_ALL_MASK;
+  }
 }
