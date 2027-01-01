@@ -938,26 +938,26 @@ async function convert() {
 }
 
 function demoImage() {
-  const c = document.createElement('canvas'); c.width = 1440; c.height = 512; const x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 1440, 512); g.addColorStop(0, '#0a1f6b'); g.addColorStop(.45, '#c4308b'); g.addColorStop(.75, '#ff7a1a'); g.addColorStop(1, '#ffe14d'); x.fillStyle = g; x.fillRect(0, 0, 1440, 512);
+  const c = document.createElement('canvas'); c.width = 960; c.height = 464; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 960, 464); g.addColorStop(0, '#0a1f6b'); g.addColorStop(.45, '#c4308b'); g.addColorStop(.75, '#ff7a1a'); g.addColorStop(1, '#ffe14d'); x.fillStyle = g; x.fillRect(0, 0, 960, 464);
   const cols = ['#e53935', '#fdd835', '#43a047', '#1e88e5', '#ffffff', '#000000'];
-  for (let i = 0; i < 6; i++) { const rg = x.createRadialGradient(200 + i * 220, 250, 10, 220 + i * 220, 270, 110); rg.addColorStop(0, '#fff'); rg.addColorStop(.35, cols[i]); rg.addColorStop(1, 'rgba(0,0,0,.55)'); x.fillStyle = rg; x.beginPath(); x.arc(220 + i * 220, 270, 100, 0, 7); x.fill(); }
-  x.fillStyle = '#fff'; x.font = 'bold 120px sans-serif'; x.textAlign = 'center'; x.fillText('GECKO SLIDE', 720, 110); x.fillStyle = '#000'; x.font = 'bold 54px sans-serif'; x.fillText(TT('4 цвета BWRY'), 720, 480);
+  for (let i = 0; i < 6; i++) { const rg = x.createRadialGradient(112 + i * 142, 232, 8, 125 + i * 142, 248, 72); rg.addColorStop(0, '#fff'); rg.addColorStop(.35, cols[i]); rg.addColorStop(1, 'rgba(0,0,0,.55)'); x.fillStyle = rg; x.beginPath(); x.arc(125 + i * 142, 248, 66, 0, 7); x.fill(); }
+  x.fillStyle = '#fff'; x.font = 'bold 92px sans-serif'; x.textAlign = 'center'; x.fillText('GECKO SLIDE', 480, 108); x.fillStyle = '#000'; x.font = 'bold 44px sans-serif'; x.fillText(TT('4 цвета BWRY'), 480, 428);
   return c;
 }
 function calibCanvas() {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), C = PALETTES.ideal.c.map(v => 'rgb(' + v.join(',') + ')');
   const rect = (x, y, w, h, k) => { c.fillStyle = C[k]; c.fillRect(x, y, w, h); };
   rect(0, 0, W, H, 1); rect(0, 0, W, 2, 0); rect(0, H - 2, W, 2, 0); rect(0, 0, 2, H, 0); rect(W - 2, 0, 2, H, 0);
-  for (let i = 0; i < 4; i++) { rect(24 + i * 174, 8, 150, 46, i); c.fillStyle = C[[1, 0, 0, 1][i]]; c.font = 'bold 9px monospace'; c.textBaseline = 'top'; c.fillText(['K', 'W', 'Y', 'R'][i], 30 + i * 174, 12); }
-  for (const [a, b, x0, y0] of [[0, 1, 24, 62], [0, 3, 24, 108], [0, 2, 24, 154], [1, 3, 372, 62], [1, 2, 372, 108], [2, 3, 372, 154]])
-    for (let s = 0; s < 9; s++) for (let y = 0; y < 40; y++) for (let x = 0; x < 36; x++) rect(x0 + s * 36 + x, y0 + y, 1, 1, BAYER8[(y & 7) * 8 + (x & 7)] < s * 8 ? b : a);
-  const y0 = 200, h = 46;
-  for (let x = 0; x < 72; x += 2) rect(24 + x, y0, 1, h, 0);
-  for (let x = 0; x < 72; x += 4) rect(104 + x, y0, 2, h, 0);
-  for (let y = 0; y < h; y += 2) rect(184, y0 + y, 72, 1, 0);
-  for (let y = 0; y < h; y++) for (let x = 0; x < 72; x++) { if (((x + y) & 1) === 0) { rect(264 + x, y0 + y, 1, 1, 0); rect(344 + x, y0 + y, 1, 1, 3); rect(424 + x, y0 + y, 1, 1, 2); } rect(504 + x, y0 + y, 1, 1, ((x + y) >> 2 & 1) ? 3 : 2); }
-  for (let i = 0; i < 4; i++) { rect(584 + i * 6, y0 + i * 6, 112 - i * 12, 2, i & 1 ? 1 : 0); rect(584 + i * 6, y0 + h - 2 - i * 6, 112 - i * 12, 2, i & 1 ? 1 : 0); }
+  for (let i = 0; i < 4; i++) { rect(18 + i * 114, 8, 102, 36, i); c.fillStyle = C[[1, 0, 0, 1][i]]; c.font = 'bold 9px monospace'; c.textBaseline = 'top'; c.fillText(['K', 'W', 'Y', 'R'][i], 23 + i * 114, 11); }
+  for (const [a, b, x0, y0] of [[0, 1, 18, 50], [0, 3, 18, 88], [0, 2, 18, 126], [1, 3, 246, 50], [1, 2, 246, 88], [2, 3, 246, 126]])
+    for (let s = 0; s < 9; s++) for (let y = 0; y < 32; y++) for (let x = 0; x < 24; x++) rect(x0 + s * 24 + x, y0 + y, 1, 1, BAYER8[(y & 7) * 8 + (x & 7)] < s * 8 ? b : a);
+  const y0 = 166, h = 56;
+  for (let x = 0; x < 48; x += 2) rect(18 + x, y0, 1, h, 0);
+  for (let x = 0; x < 48; x += 4) rect(72 + x, y0, 2, h, 0);
+  for (let y = 0; y < h; y += 2) rect(126, y0 + y, 48, 1, 0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < 48; x++) { if (((x + y) & 1) === 0) { rect(180 + x, y0 + y, 1, 1, 0); rect(234 + x, y0 + y, 1, 1, 3); rect(288 + x, y0 + y, 1, 1, 2); } rect(342 + x, y0 + y, 1, 1, ((x + y) >> 2 & 1) ? 3 : 2); }
+  for (let i = 0; i < 4; i++) { rect(396 + i * 5, y0 + i * 6, 66 - i * 10, 2, i & 1 ? 1 : 0); rect(396 + i * 5, y0 + h - 2 - i * 6, 66 - i * 10, 2, i & 1 ? 1 : 0); }
   for (const [x, y] of [[8, 8], [W - 9, 8], [8, H - 9], [W - 9, H - 9]]) { rect(x - 4, y, 9, 1, 3); rect(x, y - 4, 1, 9, 3); }
   return cv;
 }
@@ -966,55 +966,56 @@ function calib2Canvas() {
   const lf = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }, ef = v => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
   const mix = (a, b, t) => 'rgb(' + [0, 1, 2].map(i => Math.round(ef(lf(I[a][i]) * (1 - t) + lf(I[b][i]) * t))).join(',') + ')';
   c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
-  for (const x0 of [24, 372]) {
-    for (const [a, b, y0] of [[0, 1, 10], [0, 3, 60], [1, 2, 110], [2, 3, 160]]) for (let x = 0; x < 324; x++) { c.fillStyle = mix(a, b, x / 323); c.fillRect(x0 + x, y0, 1, 44); }
-    for (let i = 0; i < 3; i++) { const v = Math.round(ef((i + 1) / 4)); c.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; c.fillRect(x0 + i * 114, 212, 96, 36); }
+  for (const x0 of [18, 252]) {
+    for (const [a, b, y0] of [[0, 1, 14], [0, 3, 60], [1, 2, 106], [2, 3, 152]]) for (let x = 0; x < 210; x++) { c.fillStyle = mix(a, b, x / 209); c.fillRect(x0 + x, y0, 1, 38); }
+    for (let i = 0; i < 3; i++) { const v = Math.round(ef((i + 1) / 4)); c.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; c.fillRect(x0 + i * 74, 196, 62, 28); }
   }
   const adj = new Float32Array(W * H * 3), d = c.getImageData(0, 0, W, H).data;
   for (let i = 0; i < W * H; i++) { adj[i * 3] = d[i * 4]; adj[i * 3 + 1] = d[i * 4 + 1]; adj[i * 3 + 2] = d[i * 4 + 2]; }
   const keep = { algo: P.algo, strength: P.strength, serp: P.serp, dgain: P.dgain, pal: P.pal, dist: P.dist, en: P.en };
   Object.assign(P, { algo: 'fs', strength: 100, serp: true, pal: 'ideal', dist: 'lab', en: [true, true, true, true] });
   P.dgain = 0; const ia = quantize(adj, true); P.dgain = 100; const ib = quantize(adj, true); Object.assign(P, keep);
-  const idx = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) idx[y * W + x] = x < 360 ? ia[y * W + x] : ib[y * W + x];
+  const idx = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) idx[y * W + x] = x < (W >> 1) ? ia[y * W + x] : ib[y * W + x];
   const cv = idxToCanvas(idx, I), g = cv.getContext('2d'), col = k => 'rgb(' + I[k].join(',') + ')', rect = (x, y, w, h, k) => { g.fillStyle = col(k); g.fillRect(x, y, w, h); };
-  rect(0, 0, W, 2, 0); rect(0, H - 2, W, 2, 0); rect(0, 0, 2, H, 0); rect(W - 2, 0, 2, H, 0); rect(359, 4, 2, H - 8, 0);
+  rect(0, 0, W, 2, 0); rect(0, H - 2, W, 2, 0); rect(0, 0, 2, H, 0); rect(W - 2, 0, 2, H, 0); rect((W >> 1) - 1, 4, 2, H - 8, 0);
   for (const [x, y] of [[8, 8], [W - 9, 8], [8, H - 9], [W - 9, H - 9]]) { rect(x - 4, y, 9, 1, 3); rect(x, y - 4, 1, 9, 3); }
-  g.fillStyle = col(0); g.font = 'bold 9px monospace'; g.textBaseline = 'top'; g.fillText('A', 24, 1); g.fillText('B', 372, 1);
+  g.fillStyle = col(0); g.font = 'bold 9px monospace'; g.textBaseline = 'top'; g.fillText('A', 18, 3); g.fillText('B', 252, 3);
   return cv;
 }
 function tvIdx() {
   const idx = new Uint8Array(W * H).fill(1), set = (x, y, k) => { if (x >= 0 && x < W && y >= 0 && y < H) idx[y * W + x] = k; };
   const rect = (x, y, w, h, k) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) set(x + i, y + j, k); };
   const frame = (x, y, w, h, k) => { rect(x, y, w, 1, k); rect(x, y + h - 1, w, 1, k); rect(x, y, 1, h, k); rect(x + w - 1, y, 1, h, k); };
-  for (let k = -11; k <= 11; k++) rect(360 + 32 * k, 0, 1, H, 0);
-  for (let k = -4; k <= 4; k++) rect(0, Math.min(H - 1, 128 + 32 * k), W, 1, 0);
+  const cx = W >> 1, cy = H >> 1;
+  for (let k = -10; k <= 10; k++) rect(cx + 24 * k, 0, 1, H, 0);
+  for (let k = -4; k <= 4; k++) rect(0, cy + 24 * k, W, 1, 0);
   for (let x = 0; x < W; x++) { const y = Math.round(x * (H - 1) / (W - 1)); set(x, y, 0); set(x, H - 1 - y, 0); }
-  const ring = (cx, cy, r, th) => { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) - r) < th) set(x, y, 0); };
-  ring(360, 128, 118, 1.1);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dx = x + 0.5 - 360, dy = y + 0.5 - 128; if (Math.hypot(dx, dy) < 52) set(x, y, dx < 0 ? (dy < 0 ? 1 : 3) : (dy < 0 ? 2 : 0)); }
-  ring(360, 128, 52, 1.1);
-  rect(18, 18, 214, 220, 1); frame(18, 18, 214, 220, 0);
-  [1, 2, 3, 0].forEach((k, i) => rect(22 + i * 51, 22, 51, 56, k)); frame(22, 22, 204, 56, 0);
-  for (let s = 0; s < 9; s++) for (let y = 0; y < 26; y++) for (let x = 0; x < 22; x++) set(22 + s * 22 + x, 84 + y, BAYER8[(y & 7) * 8 + (x & 7)] < s * 8 ? 1 : 0); frame(22, 84, 198, 26, 0);
-  [2, 3, 4, 5, 6, 8].forEach((p, i) => { const x0 = 22 + i * 34; for (let x = 0; x < 34; x++) if (x % p === 0) rect(x0 + x, 116, 1, 56, 0); frame(x0, 116, 34, 56, 0); for (let y = 0; y < 56; y++) if (y % p === 0) rect(x0, 178 + y, 34, 1, 0); frame(x0, 178, 34, 56, 0); });
-  rect(488, 18, 214, 220, 1); frame(488, 18, 214, 220, 0);
-  [[0, 3], [1, 3], [1, 2], [2, 3]].forEach(([a, b], r) => { for (let s = 0; s < 9; s++) for (let y = 0; y < 20; y++) for (let x = 0; x < 22; x++) set(492 + s * 22 + x, 22 + r * 24 + y, BAYER8[(y & 7) * 8 + (x & 7)] < s * 8 ? b : a); frame(492, 22 + r * 24, 198, 20, 0); });
+  const ring = (x0, y0, r, th) => { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.abs(Math.hypot(x + 0.5 - x0, y + 0.5 - y0) - r) < th) set(x, y, 0); };
+  ring(cx, cy, 70, 1.1);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dx = x + 0.5 - cx, dy = y + 0.5 - cy; if (Math.hypot(dx, dy) < 35) set(x, y, dx < 0 ? (dy < 0 ? 1 : 3) : (dy < 0 ? 2 : 0)); }
+  ring(cx, cy, 35, 1.1);
+  rect(14, 14, 150, 204, 1); frame(14, 14, 150, 204, 0);
+  [1, 2, 3, 0].forEach((k, i) => rect(17 + i * 36, 19, 36, 44, k)); frame(17, 19, 144, 44, 0);
+  for (let s = 0; s < 9; s++) for (let y = 0; y < 24; y++) for (let x = 0; x < 16; x++) set(17 + s * 16 + x, 67 + y, BAYER8[(y & 7) * 8 + (x & 7)] < s * 8 ? 1 : 0); frame(17, 67, 144, 24, 0);
+  [2, 3, 4, 5, 6, 8].forEach((p, i) => { const x0 = 17 + i * 24; for (let x = 0; x < 24; x++) if (x % p === 0) rect(x0 + x, 96, 1, 56, 0); frame(x0, 96, 24, 56, 0); for (let y = 0; y < 56; y++) if (y % p === 0) rect(x0, 157 + y, 24, 1, 0); frame(x0, 157, 24, 56, 0); });
+  rect(316, 14, 150, 204, 1); frame(316, 14, 150, 204, 0);
+  [[0, 3], [1, 3], [1, 2], [2, 3]].forEach(([a, b], r) => { for (let s = 0; s < 9; s++) for (let y = 0; y < 20; y++) for (let x = 0; x < 16; x++) set(319 + s * 16 + x, 19 + r * 24 + y, BAYER8[(y & 7) * 8 + (x & 7)] < s * 8 ? b : a); frame(319, 19 + r * 24, 144, 20, 0); });
   const checker = (x0, y0, w, h, cell, k) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) set(x0 + x, y0 + y, ((Math.floor(x / cell) + Math.floor(y / cell)) & 1) ? 1 : k); frame(x0, y0, w, h, 0); };
-  checker(492, 124, 48, 56, 1, 0); checker(542, 124, 48, 56, 2, 0); checker(592, 124, 48, 56, 1, 3); checker(642, 124, 48, 56, 1, 2);
-  [0, 1, 2, 3].forEach((k, i) => { rect(492 + i * 50, 186, 48, 48, k); frame(492 + i * 50, 186, 48, 48, 0); });
+  checker(320, 117, 34, 50, 1, 0); checker(356, 117, 34, 50, 2, 0); checker(392, 117, 34, 50, 1, 3); checker(428, 117, 34, 50, 1, 2);
+  [0, 1, 2, 3].forEach((k, i) => { rect(320 + i * 36, 173, 34, 40, k); frame(320 + i * 36, 173, 34, 40, 0); });
   rect(0, 0, W, 2, 0); rect(0, H - 2, W, 2, 0); rect(0, 0, 2, H, 0); rect(W - 2, 0, 2, H, 0);
-  for (const [x, y] of [[2, 2], [W - 16, 2], [2, H - 16], [W - 16, H - 16]]) rect(x, y, 14, 14, 3);
+  for (const [x, y] of [[2, 2], [W - 12, 2], [2, H - 12], [W - 12, H - 12]]) rect(x, y, 10, 10, 3);
   return idx;
 }
 function orientTestCanvas() {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
   c.strokeStyle = '#000'; c.lineWidth = 6; c.strokeRect(10, 10, W - 20, H - 20);
-  c.fillStyle = '#e53935'; c.fillRect(26, 26, 150, 28); c.fillRect(26, 26, 30, 204); c.fillRect(26, 110, 110, 28);
-  c.fillStyle = '#000'; c.beginPath(); c.moveTo(310, 34); c.lineTo(350, 84); c.lineTo(324, 84); c.lineTo(324, 210); c.lineTo(296, 210); c.lineTo(296, 84); c.lineTo(270, 84); c.closePath(); c.fill();
-  c.font = 'bold 54px sans-serif'; c.textBaseline = 'middle'; c.fillText('UP', 380, 96);
-  c.fillStyle = '#fdd835'; c.fillRect(380, 146, 290, 64);
-  c.fillStyle = '#000'; c.font = 'bold 34px sans-serif'; c.fillText('GECKO SLIDE', 398, 178);
+  c.fillStyle = '#e53935'; c.fillRect(26, 26, 110, 26); c.fillRect(26, 26, 28, 180); c.fillRect(26, 102, 82, 26);
+  c.fillStyle = '#000'; c.beginPath(); c.moveTo(198, 32); c.lineTo(232, 78); c.lineTo(210, 78); c.lineTo(210, 200); c.lineTo(186, 200); c.lineTo(186, 78); c.lineTo(164, 78); c.closePath(); c.fill();
+  c.font = 'bold 46px sans-serif'; c.textBaseline = 'middle'; c.fillText('UP', 250, 84);
+  c.fillStyle = '#fdd835'; c.fillRect(250, 134, 206, 56);
+  c.fillStyle = '#000'; c.font = 'bold 24px sans-serif'; c.textAlign = 'center'; c.fillText('GECKO SLIDE', 353, 162);
   return cv;
 }
 function textCanvas() {
