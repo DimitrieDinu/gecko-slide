@@ -3,8 +3,11 @@
 #include "ble_splash.h"
 #include "ble_splash_data.h"
 
-#define CODE_BLACK 0u
-#define CODE_WHITE 1u
+#define CODE_BLACK  0u
+#define CODE_WHITE  1u
+#define CODE_YELLOW 2u
+#define CODE_RED    3u
+#define SPL_TITLE_SPLIT 194   // column gap between "GECKO" (left) and "SLIDE" (right)
 
 static inline uint32_t bm_get(const uint8_t *d, int hb, int du, int dv)
 {
@@ -26,13 +29,15 @@ static uint32_t pixel_code(int u, int v)
   du = u - SPL_LOGO_X;
   dv = v - SPL_LOGO_Y;
   if (du >= 0 && du < SPL_LOGO_W && dv >= 0 && dv < SPL_LOGO_H) {
-    return bm2_get(spl_logo, SPL_LOGO_HB, du, dv);
+    uint32_t c = bm2_get(spl_logo, SPL_LOGO_HB, du, dv);
+    return (c == CODE_WHITE) ? CODE_YELLOW : c;
   }
 #endif
   du = u - SPL_TITLE_X;
   dv = v - SPL_TITLE_Y;
   if (du >= 0 && du < SPL_TITLE_W && dv >= 0 && dv < SPL_TITLE_H) {
-    return bm_get(spl_title, SPL_TITLE_HB, du, dv) ? CODE_WHITE : CODE_BLACK;
+    if (!bm_get(spl_title, SPL_TITLE_HB, du, dv)) return CODE_BLACK;
+    return (du < SPL_TITLE_SPLIT) ? CODE_WHITE : CODE_RED;
   }
   du = u - SPL_FOOT_X;
   dv = v - SPL_FOOT_Y;
