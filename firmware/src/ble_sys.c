@@ -29,7 +29,7 @@ void sys_watchdog_start(void)
 void sys_feed(void)
 {
 #if WDOG_ENABLE
-  if (!(WDOG0->SYNCBUSY & WDOG_SYNCBUSY_CMD)) {
+  if ((CMU->CLKEN0 & CMU_CLKEN0_WDOG0) && (WDOG0->EN & WDOG_EN_EN) && !(WDOG0->SYNCBUSY & WDOG_SYNCBUSY_CMD)) {
     WDOG0->CMD = WDOG_CMD_CLEAR;
   }
 #endif

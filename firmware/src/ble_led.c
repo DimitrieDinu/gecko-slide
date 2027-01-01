@@ -78,9 +78,9 @@ void led_boot_sequence(void)
   for (uint32_t i = 0; i < 3u; i++) {
     sys_feed();
     led_set_mask(palette[(sig >> (i * 2u)) & 3u]);
-    wait_ms(90u);
+    wait_ms(180u);
     led_set_mask(0u);
-    wait_ms(60u);
+    wait_ms(120u);
   }
 }
 
