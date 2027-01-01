@@ -604,7 +604,8 @@ function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 const PALETTES = {
   ideal: { name: 'Идеальная (максимальная насыщенность)', c: [[0, 0, 0], [255, 255, 255], [255, 236, 0], [255, 0, 0]] },
-  panel: { name: 'Реальная панель (по калибровочному снимку)', c: [[24, 20, 19], [231, 231, 231], [231, 164, 30], [180, 111, 123]] },
+  // Calibrated for V300 3.5" BWRY (0x0B04) from flat-fielded calibration photo (3000K LED -> D65 adapted)
+  panel: { name: 'Реальная панель (по калибровочному снимку)', c: [[32, 26, 28], [231, 231, 231], [228, 194, 24], [166, 46, 38]] },
   custom: { name: 'Своя', c: [[0, 0, 0], [255, 255, 255], [255, 236, 0], [255, 0, 0]] }
 };
 const ALGOS = { none: 'Нет (ближайший цвет)', fs: 'Флойд — Стейнберг', jjn: 'Джарвис — Джудис — Нинке', stucki: 'Штуки', burkes: 'Беркс', atkinson: 'Аткинсон (мягкий, светлые тона)', sierralite: 'Sierra Lite', bayer4: 'Упорядоченный Байер 4×4', bayer8: 'Упорядоченный Байер 8×8', noise: 'Шум (интерлейс-градиент)' };
@@ -812,7 +813,8 @@ function lab(r, g, b, o) {
   const fx = fcb((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), fy = fcb(0.2126 * r + 0.7152 * g + 0.0722 * b), fz = fcb((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
   o[0] = 116 * fy - 16; o[1] = 500 * (fx - fy); o[2] = 200 * (fy - fz);
 }
-const DG_F = [0, 0.035, 0.103, 0.188, 0.309, 0.510, 0.703, 0.849, 1];
+// Measured 9-step K->W linear luminance curve for V300 3.5" BWRY (0x0B04), cross-checked with Check A/B
+const DG_F = [0, 0.052, 0.127, 0.237, 0.337, 0.565, 0.764, 0.913, 1];
 function dgInv(t) { if (t <= 0) return 0; for (let i = 0; i < 8; i++) if (t <= DG_F[i + 1]) return (i + (t - DG_F[i]) / (DG_F[i + 1] - DG_F[i])) / 8; return 1; }
 function dotgain(adj, s) {
   if (!s) return adj;
