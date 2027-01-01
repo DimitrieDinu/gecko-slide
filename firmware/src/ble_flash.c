@@ -32,8 +32,7 @@ volatile bool fl_done;
 typedef enum { S_IDLE, S_ERASE_WAIT, S_ERASE_VERIFY, S_PROG_WAIT, S_PROG_VERIFY, S_SCAN } fl_state_t;
 static fl_state_t st;
 static uint32_t geom_size = 0x40000u;                // default 256 KiB (W25X20CL); updated from JEDEC capacity byte
-static uint8_t  geom_slots = 8u;                     // 8 slots (256 KiB) or 10 slots (512 KiB+)
-static uint32_t wr_lo = 0x38000u, wr_hi = 0x3E000u;
+static uint32_t wr_lo = 0x3E000u, wr_hi = 0x3E000u;
 static uint32_t cur_addr, off, t0, last_sr_us;
 static uint8_t page_buf[FL_PAGE];
 static uint32_t half_cycles = 19u;
@@ -41,23 +40,22 @@ static bool use_dwt;
 static bool fl_powered, fl_pwrup;
 static uint32_t fl_pwrup_us;
 
-uint32_t fl_size(void)     { return geom_size; }
-uint8_t  fl_slots(void)    { return geom_slots; }
-uint32_t fl_test_lo(void)  { return FL_SLOT_BASE((uint32_t)geom_slots + 1u); }
-uint32_t fl_test_end(void) { return geom_size - 2u * FL_SECTOR; }
-uint32_t fl_cfg_a(void)    { return geom_size - 2u * FL_SECTOR; }
-uint32_t fl_cfg_b(void)    { return geom_size - FL_SECTOR; }
+uint32_t fl_size(void)         { return geom_size; }
+uint8_t  fl_data_sectors(void) { return (uint8_t)(geom_size / FL_SECTOR - 2u); }
+uint8_t  fl_slots(void)        { return FL_MAX_SLOTS; }
+uint32_t fl_test_lo(void)      { return geom_size - 2u * FL_SECTOR; }
+uint32_t fl_test_end(void)     { return geom_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_a(void)        { return geom_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_b(void)        { return geom_size - FL_SECTOR; }
 
 static void fl_update_geom(uint32_t jedec)
 {
   uint8_t mfr = (uint8_t)(jedec >> 16);
   uint8_t cap = (uint8_t)jedec;
   if (mfr != 0x00u && mfr != 0xFFu && cap >= 0x13u && cap <= 0x18u) {
-    geom_size = 0x80000u;   // 512 KiB+ flash (e.g. W25Q40/W25X40/W25Q80) -> use 512 KiB layout, 10 slots
-    geom_slots = FL_MAX_SLOTS;
+    geom_size = 0x80000u;   // 512 KiB+ flash -> 126 slide-pool sectors (504 KiB)
   } else {
-    geom_size = 0x40000u;   // 256 KiB flash (e.g. W25X20CL EF 30 12) or fallback -> 8 slots
-    geom_slots = 8u;
+    geom_size = 0x40000u;   // 256 KiB flash (W25X20CL EF 30 12) -> 62 slide-pool sectors (248 KiB)
   }
 }
 

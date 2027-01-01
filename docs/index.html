@@ -526,7 +526,13 @@ const EN_JS = new Map([
   ['Пакетная загрузка: готово ','Batch upload: done '], [' из ',' of '], [', ошибок ',', failed '],
   ['Пакетная загрузка остановлена: загружено ','Batch upload stopped: uploaded '],
   ['Добавьте картинки в очередь','Add images to the queue'], ['Все элементы уже загружены','All queued items are already uploaded'],
-  ['Не выбрано ни одной картинки','No image files selected']
+  ['Не выбрано ни одной картинки','No image files selected'],
+  ['Нет свободных секторов во flash метки','Not enough free flash sectors on tag'],
+  ['Удалить с метки','Delete'], ['Нажмите ещё раз, чтобы удалить слот с метки','Press again to delete slide from tag'],
+  [' удалён (освобождено секторов: ',' deleted (freed sectors: '], ['ошибка удаления слота','slot delete error'],
+  [' сек.',' sec'], ['сжато GSZ1','GSZ1 compressed'], ['без сжатия','raw'],
+  [' · пул flash: свободно ',' · flash pool: free '], [' секторов (',' sectors ('], [' КиБ), слайдов: ',' KiB), slides: '],
+  ['Динамический пул flash (до ','Dynamic flash pool (up to '], [' слотов, сжатие GSZ1): свободно ',' slots, GSZ1 compression): free '], [' КиБ).',' KiB).']
 ]);
 
 const EN_HTML = new Map([
@@ -643,7 +649,43 @@ function i18nNode(n) {
   }
 }
 
-const W = 480, H = 232, LINE_BYTES = H >> 2, FRAME = W * LINE_BYTES, MAX_SLOTS = 10, OTA_APP_ADDR = 0x06000, OTA_STAGE_ADDR = 0x22000, OTA_MAX = 114688;
+const W = 480, H = 232, LINE_BYTES = H >> 2, FRAME = W * LINE_BYTES, MAX_SLOTS = 31, OTA_APP_ADDR = 0x06000, OTA_STAGE_ADDR = 0x22000, OTA_MAX = 114688;
+const GSZ1_LINES = 32, GSZ1_STRIPES = 15, GSZ1_STRIPE_BYTES = GSZ1_LINES * LINE_BYTES, GSZ1_HDR = 42, FL_SECTOR = 4096, FL_PAGE = 256;
+const sldSectorsFor = bytes => Math.ceil((bytes + FL_PAGE) / FL_SECTOR);
+async function deflateRawBytes(u8) {
+  const cs = new CompressionStream('deflate-raw');
+  const w = cs.writable.getWriter();
+  w.write(u8); w.close();
+  const chunks = [];
+  const r = cs.readable.getReader();
+  for (;;) { const { value, done } = await r.read(); if (done) break; chunks.push(value); }
+  let len = 0; for (const c of chunks) len += c.length;
+  const out = new Uint8Array(len); let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+async function compressFrameGSZ1(raw) {
+  if (typeof CompressionStream === 'undefined' || !raw || raw.length !== FRAME) return null;
+  try {
+    const stripes = new Array(GSZ1_STRIPES), lens = new Uint16Array(GSZ1_STRIPES);
+    let total = GSZ1_HDR;
+    for (let s = 0; s < GSZ1_STRIPES; s++) {
+      const blk = raw.subarray(s * GSZ1_STRIPE_BYTES, (s + 1) * GSZ1_STRIPE_BYTES);
+      const comp = await deflateRawBytes(blk);
+      if (comp.length < GSZ1_STRIPE_BYTES) { stripes[s] = comp; lens[s] = comp.length; total += comp.length; }
+      else { stripes[s] = blk; lens[s] = 0x8000 | GSZ1_STRIPE_BYTES; total += GSZ1_STRIPE_BYTES; }
+    }
+    if (total >= raw.length) return null;
+    const out = new Uint8Array(total);
+    out.set([0x47, 0x53, 0x5A, 0x31, GSZ1_LINES, GSZ1_STRIPES, 0, 0], 0);
+    const rcrc = crc32(raw);
+    out[8] = rcrc & 255; out[9] = rcrc >>> 8 & 255; out[10] = rcrc >>> 16 & 255; out[11] = rcrc >>> 24 & 255;
+    for (let s = 0; s < GSZ1_STRIPES; s++) { out[12 + s * 2] = lens[s] & 255; out[13 + s * 2] = lens[s] >> 8; }
+    let o = GSZ1_HDR;
+    for (let s = 0; s < GSZ1_STRIPES; s++) { out.set(stripes[s], o); o += stripes[s].length; }
+    return out;
+  } catch (e) { return null; }
+}
 let SLOTS = 8;
 const PAGE_FW_MAJOR = 2, PAGE_FW_MINOR = 0;
 const $ = id => document.getElementById(id);
@@ -801,7 +843,7 @@ $('bResetParams').onclick = () => { Object.assign(P, JSON.parse(JSON.stringify(D
 
 const pv = $('pv'), pctx = pv.getContext('2d', { willReadFrequently: true });
 const base = document.createElement('canvas'); base.width = W; base.height = H; const bctx = base.getContext('2d', { willReadFrequently: true });
-let src = null, srcName = '', lastIdx = null, lastFrame = null, convBusy = false, convAgain = false, exactOnce = false;
+let src = null, srcName = '', lastIdx = null, lastFrame = null, lastGsz = null, convBusy = false, convAgain = false, exactOnce = false;
 
 function openConv(slot) {
   if (slot !== undefined && slot !== null) { $('upSlot').value = String(slot); lsSet('gs.slot', +slot); }
@@ -977,7 +1019,7 @@ async function convert() {
   convBusy = true;
   try {
     if (!src) {
-      lastIdx = null; lastFrame = null;
+      lastIdx = null; lastFrame = null; lastGsz = null;
       renderBase(); pctx.drawImage(base, 0, 0);
       $('stat').textContent = ''; $('cvInfo').textContent = '';
       $('bPng').disabled = true; $('bBin').disabled = true;
@@ -989,7 +1031,7 @@ async function convert() {
     const adj = tone(bctx.getImageData(0, 0, W, H).data);
     await sleep(0);
     const idx = quantize(adj, false);
-    lastIdx = idx; lastFrame = buildFrame(idx, P.orient);
+    lastIdx = idx; lastFrame = buildFrame(idx, P.orient); lastGsz = null;
     drawOut(idx);
     const cnt = [0, 0, 0, 0]; for (let i = 0; i < idx.length; i++) cnt[idx[i]]++;
     const pal = curPalette(), nm = [TT('чёрный'), TT('белый'), TT('жёлтый'), TT('красный')];
@@ -1001,9 +1043,18 @@ async function convert() {
       stat.appendChild(sp);
     }
     const msEl = document.createElement('span'); msEl.textContent = TT('расчёт ') + (performance.now() - t0).toFixed(0) + TT(' мс'); stat.appendChild(msEl);
-    $('cvInfo').textContent = TT('кадр ') + FRAME + TT(' Б, CRC ') + h8(crc32(lastFrame));
+    const fRef = lastFrame, baseInfo = TT('кадр ') + FRAME + TT(' Б, CRC ') + h8(crc32(fRef));
+    $('cvInfo').textContent = baseInfo;
     $('bPng').disabled = false; $('bBin').disabled = false;
     updateUpButtons();
+    compressFrameGSZ1(fRef).then(gz => {
+      if (lastFrame !== fRef) return;
+      lastGsz = gz;
+      if (gz) {
+        const pct = Math.round(100 * (1 - gz.length / FRAME));
+        $('cvInfo').textContent = baseInfo + ' · GSZ1 ' + (gz.length / 1024).toFixed(1) + TT(' КиБ') + ' (' + sldSectorsFor(gz.length) + TT(' сек.') + ', -' + pct + '%)';
+      }
+    });
   } catch (e) { log(TT('ошибка конвертера: ') + e.message); }
   finally { convBusy = false; if (convAgain) { convAgain = false; schedule(); } }
 }
@@ -1229,12 +1280,14 @@ const LIB = {
 
 const SVC = '53455300-0300-4f45-5000-534c49444500', RXC = '53455301-0300-4f45-5000-534c49444500', TXC = '53455302-0300-4f45-5000-534c49444500';
 let dev = null, rx = null, tx = null, gattReady = false, queue = [], waiter = null, stopFlag = false, busy = false;
-let fwMismatch = false, dangerUntil = 0, eraseArmUntil = 0, rebootArmUntil = 0, forgetArm = { s: 0, t: 0 };
+let fwMismatch = false, dangerUntil = 0, eraseArmUntil = 0, rebootArmUntil = 0, forgetArm = { s: 0, t: 0 }, delTagArm = { s: 0, t: 0 };
 let selMode = false, maskT = 0;
 const selSet = new Set();
-const tag = { slots: new Array(MAX_SLOTS + 1).fill(null), cfg: null, st: null, hw: {}, batt: null, verify: null, statusAt: 0, flKb: 0 };
+const tag = { slots: new Array(MAX_SLOTS + 1).fill(null), cfg: null, st: null, hw: {}, batt: null, verify: null, statusAt: 0, flKb: 0, caps: 0, pool: null };
+const supportsGsz1 = () => !!(tag.caps & 1) && typeof CompressionStream !== 'undefined';
+const supportsSld2 = () => !!(tag.caps & 2);
 function resetTagState() {
-  tag.slots = new Array(MAX_SLOTS + 1).fill(null); tag.cfg = null; tag.st = null; tag.hw = {}; tag.batt = null; tag.verify = null; tag.statusAt = 0; tag.flKb = 0;
+  tag.slots = new Array(MAX_SLOTS + 1).fill(null); tag.cfg = null; tag.st = null; tag.hw = {}; tag.batt = null; tag.verify = null; tag.statusAt = 0; tag.flKb = 0; tag.caps = 0; tag.pool = null;
   fwMismatch = false; dangerUntil = 0; queue = [];
 }
 const connected = () => !!(gattReady && dev && dev.gatt && dev.gatt.connected && rx);
@@ -1300,9 +1353,25 @@ function handle(a) {
       renderTag(); renderSlideInfo(); renderWiz();
       break;
     case 0xB1: {
-      const s = a[1]; if (s < 1 || s > 10) break;
-      tag.slots[s] = { valid: !!(a[2] & 1), show: !!(a[2] & 2), inList: !!(a[2] & 4), cur: !!(a[2] & 8), total: u32(a, 3), crc: u32(a, 7) };
-      renderTiles(); renderHwLine(); renderWiz();
+      const s = a[1];
+      if (s === 0 && a.length >= 7) {
+        tag.pool = { totalSecs: a[2], freeSecs: a[3], maxSlots: a[4], caps: a[5], maxSldSecs: a[6] };
+        tag.caps |= a[5];
+        if (a[4] >= 1 && a[4] <= MAX_SLOTS && SLOTS !== a[4]) { SLOTS = a[4]; fillSlotSelect(); }
+        for (let i = 1; i <= MAX_SLOTS; i++) tag.slots[i] = { valid: false, show: false, inList: false, cur: false, total: 0, crc: 0, codec: 0, sectors: 0, rawCrc: 0 };
+        renderTiles(); renderSlotsNote(); renderHwLine(); renderBatch(); renderWiz();
+        break;
+      }
+      if (s < 1 || s > MAX_SLOTS) break;
+      const crc = u32(a, 7);
+      tag.slots[s] = {
+        valid: !!(a[2] & 1), show: !!(a[2] & 2), inList: !!(a[2] & 4), cur: !!(a[2] & 8),
+        total: u32(a, 3), crc,
+        codec: a.length > 11 ? a[11] : 0,
+        sectors: a.length > 12 ? a[12] : 7,
+        rawCrc: a.length >= 17 ? u32(a, 13) : crc
+      };
+      renderTiles(); renderSlotsNote(); renderHwLine(); renderWiz();
       break;
     }
     case 0xB3:
@@ -1328,9 +1397,11 @@ function handle(a) {
       break;
     case 0xB4: {
       const prevTaps = tag.cfg ? tag.cfg.taps : null;
+      const mLo = a[6] | (a.length > 13 ? (a[13] << 8) : 0);
+      const mHi = a.length >= 19 ? ((a[17] << 16) | (a[18] << 24)) : 0;
       tag.cfg = {
         en: !!a[2], mode: a[3], interval: u16(a, 4),
-        mask: a[6] | (a.length > 13 ? a[13] << 8 : 0),
+        mask: (mLo | mHi) >>> 0,
         temp: (a[7] << 24) >> 24, tx: (a[8] << 24) >> 24,
         txAct: ((a[9] | a[10] << 8) << 16) >> 16,
         nfc: a.length > 11 ? !!a[11] : undefined,
@@ -1356,6 +1427,12 @@ function handle(a) {
       if (a[1] === 1 && a.length > 14 && a[14] === 1) { dangerUntil = 0; renderDanger(); }
       if (a[1] === 2 && a.length >= 18 && a[15] >= 1 && a[15] <= MAX_SLOTS) {
         tag.flKb = u16(a, 16);
+        if (a.length >= 20) {
+          tag.caps |= a[18];
+          const totSecs = Math.max(0, Math.floor(tag.flKb / 4) - 2);
+          if (!tag.pool) tag.pool = { totalSecs: totSecs, freeSecs: a[19], maxSlots: a[15], caps: a[18], maxSldSecs: 7 };
+          else tag.pool.freeSecs = a[19];
+        }
         if (SLOTS !== a[15]) { SLOTS = a[15]; fillSlotSelect(); batchQueue.forEach(it => { if (it.slot > SLOTS) it.slot = SLOTS; }); renderTiles(); renderBatch(); }
         renderSlotsNote(); renderHwLine();
       }
@@ -1378,9 +1455,23 @@ function handle(a) {
     case 0xA5: {
       const m = a[1] === 0 ? TT('все слайды стёрты') : a[1] === 1 ? TT('стереть нельзя: идёт операция') : TT('ошибка стирания, стёрто слотов: ') + a[2];
       toast(m, a[1] !== 0);
-      for (let i = 1; i <= SLOTS; i++) if (a[1] === 0 || i <= a[2]) { tag.slots[i] = { valid: false, show: false, inList: false, cur: false, total: 0, crc: 0 }; if (tag.verify && tag.verify.slot === i) tag.verify = null; }
-      renderTiles(); renderWiz();
+      for (let i = 1; i <= SLOTS; i++) if (a[1] === 0 || i <= a[2]) { tag.slots[i] = { valid: false, show: false, inList: false, cur: false, total: 0, crc: 0, codec: 0, sectors: 0, rawCrc: 0 }; if (tag.verify && tag.verify.slot === i) tag.verify = null; }
+      if (a[1] === 0 && tag.pool) tag.pool.freeSecs = tag.pool.totalSecs;
+      renderTiles(); renderSlotsNote(); renderHwLine(); renderWiz();
       setTimeout(() => { if (connected() && !busy) cmd([0x31]); }, 400);
+      break;
+    }
+    case 0xA6: {
+      const s = a[1], st = a[2], freed = a.length > 3 ? a[3] : 0;
+      if (st === 0) {
+        toast(TT('Слот ') + s + TT(' удалён (освобождено секторов: ') + freed + ')');
+        tag.slots[s] = { valid: false, show: false, inList: false, cur: false, total: 0, crc: 0, codec: 0, sectors: 0, rawCrc: 0 };
+        if (tag.pool) tag.pool.freeSecs = Math.min(tag.pool.totalSecs, tag.pool.freeSecs + freed);
+        renderTiles(); renderSlotsNote(); renderHwLine(); renderWiz();
+        setTimeout(() => { if (connected() && !busy) cmd([0x31]); }, 300);
+      } else {
+        toast(TT('ошибка удаления слота') + ' (' + st + ')', true);
+      }
       break;
     }
     default: break;
@@ -1540,14 +1631,23 @@ function renderHw() {
 }
 function renderSlotsNote() {
   const el = $('slotsNote');
-  if (el) el.textContent = SLOTS + TT(' слотов во внешней flash метки без сжатия (28 КиБ каждый). Миниатюры запоминаются в браузере (IndexedDB).');
+  if (!el) return;
+  if (tag.pool && supportsSld2()) {
+    el.textContent = TT('Динамический пул flash (до ') + tag.pool.maxSlots + TT(' слотов, сжатие GSZ1): свободно ') + tag.pool.freeSecs + TT(' из ') + tag.pool.totalSecs + TT(' секторов (') + (tag.pool.freeSecs * 4) + TT(' КиБ из ') + (tag.pool.totalSecs * 4) + TT(' КиБ).');
+  } else {
+    el.textContent = SLOTS + TT(' слотов во внешней flash метки без сжатия (28 КиБ каждый). Миниатюры запоминаются в браузере (IndexedDB).');
+  }
 }
 function renderHwLine() {
   const el = $('hwLine'); el.hidden = !connected(); if (el.hidden) return;
   let known = 0, used = 0;
   for (let s = 1; s <= SLOTS; s++) if (tag.slots[s]) { known++; if (tag.slots[s].valid) used++; }
   let t = TT('Процессор 38,4 МГц');
-  if (known === SLOTS) t += TT(' · флеш для слайдов: занято ') + used + TT(' из ') + SLOTS + ' (' + used * 28 + TT(' КиБ), свободно ') + (SLOTS - used) * 28 + TT(' КиБ из ') + SLOTS * 28 + TT(' КиБ');
+  if (tag.pool && supportsSld2()) {
+    t += TT(' · пул flash: свободно ') + tag.pool.freeSecs + TT(' из ') + tag.pool.totalSecs + TT(' секторов (') + (tag.pool.freeSecs * 4) + TT(' КиБ), слайдов: ') + used;
+  } else if (known === SLOTS) {
+    t += TT(' · флеш для слайдов: занято ') + used + TT(' из ') + SLOTS + ' (' + used * 28 + TT(' КиБ), свободно ') + (SLOTS - used) * 28 + TT(' КиБ из ') + SLOTS * 28 + TT(' КиБ');
+  }
   el.textContent = t;
 }
 function renderHeadPills() {
@@ -1614,7 +1714,8 @@ function downloadRec(rec) {
 }
 function setMask(s, on) {
   if (!tag.cfg) return;
-  tag.cfg.mask = on ? (tag.cfg.mask | (1 << s)) : (tag.cfg.mask & ~(1 << s));
+  const bit = (1 << s) >>> 0;
+  tag.cfg.mask = (on ? (tag.cfg.mask | bit) : (tag.cfg.mask & ~bit)) >>> 0;
   clearTimeout(maskT);
   maskT = setTimeout(() => { if (connected() && tag.cfg) sendCfgObj(tag.cfg); }, 700);
 }
@@ -1630,7 +1731,7 @@ function renderTiles() {
   for (let s = 1; s <= SLOTS; s++) {
     const t = tag.slots[s], rec = LIB.mem.get(s);
     if (!((t && t.valid) || rec)) { free.push(s); selSet.delete(s); continue; }
-    const match = !!(t && t.show && rec && rec.crc === t.crc && rec.total === t.total);
+    const match = !!(t && t.show && rec && ((rec.rawCrc && t.rawCrc && rec.rawCrc === t.rawCrc) || (rec.crc === t.crc && rec.total === t.total)));
     const card = document.createElement('div');
     card.className = 'tile' + (t && t.cur ? ' cur' : '') + (selMode && selSet.has(s) ? ' sel' : '');
     const hd = document.createElement('div'); hd.className = 'hd';
@@ -1659,7 +1760,8 @@ function renderTiles() {
       const em = document.createElement('div'); em.className = 'empty'; em.textContent = TT(t && t.show ? (rec ? 'в метке другое' : 'в метке чужое') : 'пусто'); em.onclick = onPick; card.appendChild(em);
     }
     const meta = document.createElement('div'); meta.className = 'n'; meta.style.margin = '0';
-    meta.textContent = (rec && rec.name ? rec.name + ' · ' : '') + (t && t.valid ? t.total + TT(' Б, CRC ') + h8(t.crc) : '');
+    const codecTxt = t && t.valid && supportsSld2() ? (' · ' + (t.codec === 1 ? 'GSZ1' : TT('без сжатия')) + ' · ' + t.sectors + TT(' сек.')) : '';
+    meta.textContent = (rec && rec.name ? rec.name + ' · ' : '') + (t && t.valid ? t.total + TT(' Б, CRC ') + h8(t.crc) + codecTxt : '');
     card.appendChild(meta);
     const lab = document.createElement('label'); lab.className = 'chk-inline';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!(t && t.inList); cb.disabled = !connected() || !t || !t.show;
@@ -1671,6 +1773,14 @@ function renderTiles() {
     mk(TT('Заменить'), () => { openConv(s); $('convCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, false);
     mk(TT('Проверить'), () => cmd([0x24, s], TT('проверка')), !connected() || !t || !t.valid);
     mk('PNG', () => rec && downloadRec(rec), !rec);
+    if (supportsSld2() && t && t.valid) {
+      mk(TT('Удалить с метки'), () => {
+        if (delTagArm.s === s && Date.now() < delTagArm.t) {
+          delTagArm = { s: 0, t: 0 };
+          cmd([0x26, s], TT('Удалить с метки'));
+        } else { delTagArm = { s, t: Date.now() + 5000 }; toast(TT('Нажмите ещё раз, чтобы удалить слот с метки')); }
+      }, !connected() || busy || batchRunning, 'd');
+    }
     mk(TT('Забыть'), async () => {
       if (!rec) return;
       if (forgetArm.s === s && Date.now() < forgetArm.t) {
@@ -1753,13 +1863,15 @@ function fillCfg() {
   $('cNfcInfo').textContent = c.nfc === undefined ? TT('нужна прошивка 1.7 или новее') : TT('касаний с запуска: ') + c.taps;
 }
 function sendCfgObj(c) {
-  const arr = [0x34, c.en ? 1 : 0, c.mode, c.interval & 255, c.interval >> 8, c.mask & 0xFE, c.temp & 255, c.tx & 255];
+  const m = c.mask >>> 0;
+  const arr = [0x34, c.en ? 1 : 0, c.mode, c.interval & 255, c.interval >> 8, m & 0xFE, c.temp & 255, c.tx & 255];
   if (c.nfc !== undefined) arr.push(c.nfc ? 1 : 0);
-  if (c.nfc !== undefined && c.clean !== undefined) arr.push((c.mask >> 8) & 7, c.clean & 255, c.cleanMode & 3);
+  if (c.nfc !== undefined && c.clean !== undefined) arr.push((m >>> 8) & (supportsSld2() ? 255 : 7), c.clean & 255, c.cleanMode & 3);
   const bl = c.battLow !== undefined ? c.battLow : tag.batt && tag.batt.low;
   const bc = c.battCrit !== undefined ? c.battCrit : tag.batt && tag.batt.crit;
   if (arr.length === 12 && bl !== undefined && bc !== undefined) arr.push(bl & 255, bc & 255);
   if (arr.length === 14 && c.flags !== undefined) arr.push(c.flags & 0xFD);
+  if (arr.length === 15 && supportsSld2()) arr.push((m >>> 16) & 255, (m >>> 24) & 255);
   return cmd(arr, TT('настройки'));
 }
 async function sendCfg() {
@@ -1768,7 +1880,7 @@ async function sendCfg() {
     await sendRetry([0x35], true);
     await expect(a => a[0] === 0xC0, 1500);
   }
-  const c = tag.cfg || { mask: 0x1FE };
+  const c = tag.cfg || { mask: supportsSld2() ? 0xFFFFFFFE : 0x1FE };
   const inter = $('cInt').value === 'c' ? clamp(parseInt($('cIntCustom').value, 10) || 60, 1, 1440) : parseInt($('cInt').value, 10);
   const lv = parseFloat($('cBattLow').value), cv = parseFloat($('cBattCrit').value);
   const bl = tag.batt ? (Number.isFinite(lv) ? clamp(Math.round((lv * 1000 - 2000) / 10), 10, 200) : tag.batt.low) : undefined;
@@ -1983,7 +2095,7 @@ function renderNfc() {
   $('nfcOut').textContent = L.join('\n');
 }
 
-async function uploadData(img, mode, slot, prog) {
+async function uploadData(img, mode, slot, prog, codec = 0) {
   const total = img.length, want = crc32(img), pages = Math.ceil(total / 256);
   busy = true; stopFlag = false; queue = [];
   const t0 = performance.now(); let retried = 0;
@@ -1997,7 +2109,8 @@ async function uploadData(img, mode, slot, prog) {
     if (mode === 1 && total > FRAME) throw new Error('max ' + FRAME + ' B');
     if (mode === 2 && total > OTA_MAX) throw new Error('max ' + OTA_MAX + ' B');
     for (let attempt = 0; ; attempt++) {
-      await sendRetry(mode === 1 ? [0x10, 1, ...le32(total), slot] : [0x10, 2, ...le32(total)], true);
+      const beginMsg = mode === 1 ? (codec ? [0x10, 1, ...le32(total), slot, codec] : [0x10, 1, ...le32(total), slot]) : [0x10, 2, ...le32(total)];
+      await sendRetry(beginMsg, true);
       const a0 = await expect(a => a[0] === 0x90 || (a[0] === 0xB3 && a[1] === 0x10), 20000);
       if (!connected()) throw new Error(TT('отключено'));
       if (!a0) throw new Error('BEGIN timeout');
@@ -2007,6 +2120,7 @@ async function uploadData(img, mode, slot, prog) {
         throw new Error(RES_TXT[a0[2]] ? TT(RES_TXT[a0[2]]) : ('BEGIN error ' + hex(a0)));
       }
       if (a0[1] === 0) break;
+      if (a0[1] === 3) throw new Error(TT('Нет свободных секторов во flash метки'));
       if (a0[1] === 1 && attempt < 8) { await sleep(4000); if (stopFlag) throw new Error(TT(connected() ? 'остановлено' : 'отключено')); continue; }
       throw new Error('BEGIN error ' + hex(a0));
     }
@@ -2269,41 +2383,47 @@ $('bBatchAutoSlot').onclick = () => {
 $('bBatchClearDone').onclick = () => { batchQueue = batchQueue.filter(it => it.status !== 'done'); renderBatch(); updateUpButtons(); };
 $('bBatchClear').onclick = () => { editBatchId = 0; batchQueue = []; $('batchRes').textContent = ''; renderBatch(); updateUpButtons(); };
 
-$('bBatchUpload').onclick = async () => {
+  $('bBatchUpload').onclick = async () => {
   const pending = batchQueue.filter(it => it.status !== 'done');
   if (batchRunning || batchConverting || !pending.length || !connected()) return;
   batchRunning = true; batchStop = false;
   updateBatchButtons(); updateUpButtons(); updateOtaButtons();
   $('batchRes').textContent = '';
-  const totalBytes = pending.reduce((acc, it) => acc + it.frame.length, 0);
+  const useGsz = supportsGsz1();
+  const payloads = [];
+  for (const it of pending) {
+    const gz = useGsz ? await compressFrameGSZ1(it.frame) : null;
+    payloads.push({ it, data: gz || it.frame, codec: gz ? 1 : 0, rawCrc: crc32(it.frame) });
+  }
+  const totalBytes = payloads.reduce((acc, p) => acc + p.data.length, 0);
   let okCnt = 0, errCnt = 0, uploadedMask = 0, lastOkSlot = 0, showStarted = false, bytesBefore = 0;
   try {
-    for (let i = 0; i < pending.length; i++) {
+    for (let i = 0; i < payloads.length; i++) {
       if (batchStop || !connected()) break;
-      const it = pending[i];
+      const { it, data, codec, rawCrc } = payloads[i];
       it.status = 'uploading'; it.err = ''; renderBatch();
       try {
-        const r = await uploadData(it.frame, 1, it.slot, f => {
-          const doneB = bytesBefore + Math.round(f * it.frame.length);
-          progPct('batch', TT('Очередь ') + (i + 1) + '/' + pending.length + ' · ' + TT('слот ') + it.slot, (doneB / totalBytes) * 100, doneB, totalBytes);
-        });
+        const r = await uploadData(data, 1, it.slot, f => {
+          const doneB = bytesBefore + Math.round(f * data.length);
+          progPct('batch', TT('Очередь ') + (i + 1) + '/' + payloads.length + ' · ' + TT('слот ') + it.slot + (codec ? ' (GSZ1)' : ''), (doneB / totalBytes) * 100, doneB, totalBytes);
+        }, codec);
         if (!r.ok) throw new Error(TT('проверка CRC: не совпал'));
         queue = []; await sendRetry([0x24, it.slot], true);
         const v = await expect(a => a[0] === 0xA4, 15000);
         if (!v || v[2] !== 0) throw new Error(TT('ошибка проверки').trim());
-        await LIB.put({ slot: it.slot, name: it.name, crc: r.crc, total: r.total, thumb: it.thumb, frame: it.frame.buffer.slice(0), pal: it.pal, orient: it.orient, ts: Date.now() });
-        it.status = 'done'; okCnt++; uploadedMask |= (1 << it.slot); lastOkSlot = it.slot;
+        await LIB.put({ slot: it.slot, name: it.name, crc: r.crc, rawCrc, total: r.total, thumb: it.thumb, frame: it.frame.buffer.slice(0), pal: it.pal, orient: it.orient, ts: Date.now() });
+        it.status = 'done'; okCnt++; uploadedMask = (uploadedMask | (1 << it.slot)) >>> 0; lastOkSlot = it.slot;
       } catch (e) {
         if (batchStop || !connected()) { it.status = 'queued'; it.err = e.message; renderBatch(); break; }
         it.status = 'error'; it.err = e.message; errCnt++;
       }
       renderBatch(); renderTiles();
-      bytesBefore += it.frame.length;
-      if (i + 1 < pending.length && !batchStop && connected()) await sleep(150);
+      bytesBefore += data.length;
+      if (i + 1 < payloads.length && !batchStop && connected()) await sleep(150);
     }
     if (okCnt > 0 && connected()) {
       if ($('batchInclList').checked && tag.cfg) {
-        await sendCfgObj(Object.assign({}, tag.cfg, { mask: tag.cfg.mask | uploadedMask }));
+        await sendCfgObj(Object.assign({}, tag.cfg, { mask: (tag.cfg.mask | uploadedMask) >>> 0 }));
         await sleep(250);
       }
       await cmd([0x31]);
@@ -2317,8 +2437,8 @@ $('bBatchUpload').onclick = async () => {
     }
     const stopped = batchStop || !connected();
     const summary = stopped
-      ? TT('Пакетная загрузка остановлена: загружено ') + okCnt + TT(' из ') + pending.length
-      : TT('Пакетная загрузка: готово ') + okCnt + TT(' из ') + pending.length + (errCnt ? TT(', ошибок ') + errCnt : '');
+      ? TT('Пакетная загрузка остановлена: загружено ') + okCnt + TT(' из ') + payloads.length
+      : TT('Пакетная загрузка: готово ') + okCnt + TT(' из ') + payloads.length + (errCnt ? TT(', ошибок ') + errCnt : '');
     $('batchRes').textContent = summary;
     $('batchRes').className = 'n ' + (errCnt || stopped ? 'bad' : 'ok');
     toast(summary, errCnt > 0 || (stopped && okCnt === 0));
@@ -2333,20 +2453,22 @@ $('bBatchUpload').onclick = async () => {
 
 $('bUpload').onclick = async () => {
   if (upRunning || batchRunning || !src || !lastFrame) return;
-  const slot = +$('upSlot').value, frame = lastFrame.slice(), name = srcName || TT('картинка'), pal = curPalette().map(c => c.slice()), orient = P.orient;
-  const thumbCv = idxToCanvas(lastIdx, P.simPanel ? PALETTES.panel.c : curPalette(), 240, 85);
+  const slot = +$('upSlot').value, frame = lastFrame.slice(), rawCrc = crc32(frame), name = srcName || TT('картинка'), pal = curPalette().map(c => c.slice()), orient = P.orient;
+  const thumbCv = idxToCanvas(lastIdx, P.simPanel ? PALETTES.panel.c : curPalette(), 240, 116);
   upRunning = true; $('bUpload').disabled = true; $('bUpStop').disabled = false; $('upRes').textContent = ''; updateBatchButtons();
   let showStarted = false;
   try {
-    const r = await uploadData(frame, 1, slot, f => progPct('up', TT('Загрузка в слот ') + slot, f * 100, Math.round(f * frame.length), frame.length));
-    let msg = (r.ok ? TT('ГОТОВО: контрольная сумма совпала. ') : TT('ОШИБКА: контрольная сумма не совпала. ')) + r.total + TT(' байт за ') + r.dt.toFixed(1) + TT(' с = ') + (r.total / r.dt / 1024).toFixed(2) + TT(' КБ/с; повторов ') + r.retried + '.';
+    const gz = supportsGsz1() ? (lastGsz || await compressFrameGSZ1(frame)) : null;
+    const payload = gz || frame, codec = gz ? 1 : 0;
+    const r = await uploadData(payload, 1, slot, f => progPct('up', TT('Загрузка в слот ') + slot + (codec ? ' (GSZ1)' : ''), f * 100, Math.round(f * payload.length), payload.length), codec);
+    let msg = (r.ok ? TT('ГОТОВО: контрольная сумма совпала. ') : TT('ОШИБКА: контрольная сумма не совпала. ')) + r.total + TT(' байт за ') + r.dt.toFixed(1) + TT(' с = ') + (r.total / r.dt / 1024).toFixed(2) + TT(' КБ/с; повторов ') + r.retried + (codec ? ' (GSZ1, ' + sldSectorsFor(r.total) + TT(' сек.') + ').' : '.');
     if (r.ok) {
       queue = []; await sendRetry([0x24, slot], true);
       const v = await expect(a => a[0] === 0xA4, 15000);
       if (!v || v[2] !== 0) { msg += TT(' ошибка проверки'); r.ok = false; }
       else {
-        await LIB.put({ slot, name, crc: r.crc, total: r.total, thumb: thumbCv.toDataURL('image/png'), frame: frame.buffer, pal, orient, ts: Date.now() });
-        if ($('upList').checked && tag.cfg) { await sendCfgObj(Object.assign({}, tag.cfg, { mask: tag.cfg.mask | (1 << slot) })); await sleep(300); }
+        await LIB.put({ slot, name, crc: r.crc, rawCrc, total: r.total, thumb: thumbCv.toDataURL('image/png'), frame: frame.buffer, pal, orient, ts: Date.now() });
+        if ($('upList').checked && tag.cfg) { await sendCfgObj(Object.assign({}, tag.cfg, { mask: (tag.cfg.mask | (1 << slot)) >>> 0 })); await sleep(300); }
         await cmd([0x31]);
         if ($('upShow').checked && connected()) {
           progOff('up');

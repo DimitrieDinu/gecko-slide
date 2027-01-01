@@ -35,7 +35,7 @@ void ctl_reset(void)
 {
   want_status = want_cfg = want_slots_req = want_batt = want_result = false;
   want_nfc = false; nfc_left = 7; nfc_bk_left = 0xFF; nfc_sent = true;
-  nfc_reset(); slots_left = FL_SLOTS + 1u; hw_left = 4;
+  nfc_reset(); slots_left = FL_MAX_SLOTS + 1u; hw_left = 4;
 }
 
 static void queue_result(uint8_t op, uint8_t status)
@@ -65,15 +65,16 @@ bool ctl_write(const uint8_t *v, uint8_t len)
     case 0x32: queue_result(0x32, len == 2 ? slide_show(v[1]) : SLR_BAD_SLOT); break;
     case 0x33: queue_result(0x33, slide_next()); break;
     case 0x34:
-      if (len == 8 || len == 9 || len == 11 || len == 12 || len == 14 || len == 15) {
+      if (len == 8 || len == 9 || len == 11 || len == 12 || len == 14 || len == 15 || len == 17) {
         slide_cfg_t c = *slide_cfg();                                  // fields the message does not carry stay as they are
-        c.enabled = v[1]; c.mode = v[2]; c.interval_min = (uint16_t)(v[3] | (v[4] << 8)); c.mask = (uint16_t)((c.mask & 0xFF00u) | v[5]);
+        c.enabled = v[1]; c.mode = v[2]; c.interval_min = (uint16_t)(v[3] | (v[4] << 8)); c.mask = (c.mask & 0xFFFFFF00u) | v[5];
         c.temp_c = (int8_t)v[6]; c.tx_dbm = (int8_t)v[7];
         if (len >= 9) c.nfc = v[8];                                    // fw 1.7 pages send 9 bytes, older ones 8
-        if (len >= 11) { c.mask = (uint16_t)(v[5] | (v[9] << 8)); c.clean_n = v[10]; }
+        if (len >= 11) { c.mask = (c.mask & 0xFFFF0000u) | v[5] | ((uint32_t)v[9] << 8); c.clean_n = v[10]; }
         if (len >= 12) c.clean_mode = v[11];
+        if (len >= 14) { c.batt_low = v[12]; c.batt_crit = v[13]; }
         if (len >= 15) c.flags = v[14];
-        if (len >= 14) { c.batt_low = v[12]; c.batt_crit = v[13]; }                // thresholds: 2000 + 10 * value mV                           // fw 2.0: what a cleaning does   // fw 2.0: slot bits 8..10 and the full-redraw period
+        if (len >= 17) { c.mask = (c.mask & 0xFFFFu) | ((uint32_t)v[15] << 16) | ((uint32_t)v[16] << 24); }
         slide_set_cfg(&c);
       }
       want_cfg = true;
@@ -158,13 +159,14 @@ static void send_nfc_status(void)
 static void send_cfg(void)
 {
   const slide_cfg_t *c = slide_cfg();
-  uint8_t r[17];
+  uint8_t r[19];
   int16_t a = slide_tx_actual_ddbm();
   r[0] = 0xB4; r[1] = 1; r[2] = c->enabled; r[3] = c->mode; r[4] = (uint8_t)c->interval_min; r[5] = (uint8_t)(c->interval_min >> 8);
   r[6] = (uint8_t)c->mask; r[7] = (uint8_t)c->temp_c; r[8] = (uint8_t)c->tx_dbm; r[9] = (uint8_t)a; r[10] = (uint8_t)((uint16_t)a >> 8);
   r[11] = c->nfc; r[12] = nfc_tap_count();
   r[13] = (uint8_t)(c->mask >> 8); r[14] = c->clean_n; r[15] = c->clean_mode; r[16] = c->flags;
-  att_notify(r, 17);
+  r[17] = (uint8_t)(c->mask >> 16); r[18] = (uint8_t)(c->mask >> 24);
+  att_notify(r, 19);
 }
 
 // battery report: 0xC0 level mv(2) low_thr crit_thr age_s(2) [chip_temp_dc(2) temp_used]   level 0 ok, 1 low, 2 critical; mv 0 = not measured yet; thresholds 2000 + 10 * value mV
@@ -182,14 +184,29 @@ static void send_batt(void)
   att_notify(r, 11);
 }
 
+static void send_slot_summary(void)
+{
+  uint8_t r[7];
+  r[0] = 0xB1; r[1] = 0u;
+  r[2] = fl_data_sectors();
+  r[3] = slide_free_sectors();
+  r[4] = FL_MAX_SLOTS;
+  r[5] = 0x03u;   // bit 0 = GSZ1 deflate, bit 1 = SLD2 dynamic sector pool
+  r[6] = FL_SLD_MAX_SECS;
+  att_notify(r, 7);
+}
+
 static void send_slot(uint8_t s)
 {
   const slot_info_t *i = slide_slot(s);
-  uint8_t r[11];
+  uint8_t r[17];
   r[0] = 0xB1; r[1] = s;
   r[2] = (uint8_t)((i->valid ? 1u : 0u) | (i->show ? 2u : 0u) | ((slide_cfg()->mask & (1u << s)) ? 4u : 0u) | (slide_current() == s ? 8u : 0u));
   wr32(r + 3, i->total); wr32(r + 7, i->crc);
-  att_notify(r, 11);
+  r[11] = i->codec;
+  r[12] = i->num_sectors;
+  wr32(r + 13, i->raw_crc);
+  att_notify(r, 17);
 }
 
 // hardware information, 4 fragments
@@ -224,7 +241,9 @@ static void send_hw(uint8_t idx)
       r[15] = fl_slots();
       r[16] = (uint8_t)(fl_size() >> 10);
       r[17] = (uint8_t)(fl_size() >> 18);
-      att_notify(r, 18);
+      r[18] = 0x03u;   // bit 0 = GSZ1 deflate, bit 1 = SLD2 dynamic sector pool
+      r[19] = slide_free_sectors();
+      att_notify(r, 20);
       break;
     default:
       wr32(r + 2, g_diag.interval_us); r[6] = (uint8_t)g_diag.conns; r[7] = (uint8_t)(g_diag.conns >> 8);
@@ -272,8 +291,10 @@ void ctl_poll(void)
   if (nfc_bk_left < NFC_BK_BLOCKS) { send_nfc_bk(nfc_bk_left++); if (nfc_bk_left >= NFC_BK_BLOCKS) nfc_bk_left = 0xFF; last_tx_us = now; return; }
   if (want_nfc && nfc_state()->state != 1) { send_nfc_status(); want_nfc = false; last_tx_us = now; return; }
   if (want_result) { uint8_t r[3] = { 0xB3, res_op, res_status }; att_notify(r, 3); want_result = false; last_tx_us = now; return; }
-  if (want_slots_req && !slide_scanning()) { want_slots_req = false; slots_left = 1; }
-  if (slots_left <= FL_SLOTS) { send_slot(slots_left++); last_tx_us = now; return; }
+  if (want_slots_req && !slide_scanning()) { want_slots_req = false; slots_left = 0; }
+  if (slots_left == 0u) { send_slot_summary(); slots_left = 1u; last_tx_us = now; return; }
+  while (slots_left <= FL_MAX_SLOTS && !slide_slot(slots_left)->valid) slots_left++;
+  if (slots_left <= FL_MAX_SLOTS) { send_slot(slots_left++); last_tx_us = now; return; }
   if (want_cfg) { send_cfg(); want_cfg = false; want_batt = true; last_tx_us = now; return; }
   if (want_batt) { send_batt(); want_batt = false; last_tx_us = now; return; }
   if (hw_left < 4) { send_hw(hw_left++); last_tx_us = now; return; }

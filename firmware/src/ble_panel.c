@@ -8,6 +8,7 @@
 #include "ble_diag.h"
 #include "ble_ll.h"
 #include "ble_flash.h"
+#include "ble_inflate.h"
 #include "ble_up.h"
 #include "ble_sys.h"
 #include "rail.h"
@@ -66,15 +67,26 @@ static uint32_t t_start, t_refresh;
 // what is drawn
 static panel_src_t src = PSRC_NONE;
 static panel_status_t status = PST_IDLE;
-static uint8_t slot_no, fill_code, shown;
+static uint8_t fill_code, shown;
+static uint8_t slot_secs[FL_SLD_MAX_SECS];
+static uint8_t slot_codec;
+static uint32_t slot_stored;
 static uint32_t slot_crc, run_crc, n_done, last_ms;
 static int8_t temp_c = 25;
 static bool auto_temp;           // take the temperature from the chip sensor
 static int8_t temp_used = 25;
 static int8_t temp_sensor;        // the panel's own reading of the last update
 static bool temp_sensor_ok;
-static uint8_t pg[256];             // slot streaming: one flash page = 4 panel lines
+static uint8_t pg[256];             // slot streaming: one 256-byte logical flash page
 static int pg_idx;
+static int raw_part_line;
+static uint8_t raw_part_len;
+static uint8_t raw_part[PANEL_LINE_BYTES];
+static gsz1_hdr_t gsz_hdr;
+static bool gsz_hdr_loaded, gsz_corrupt, gsz_progress;
+static int gsz_stripe_cur, gsz_loading_stripe;
+static uint32_t gsz_load_off;
+static uint8_t stripe_buf[GSZ1_STRIPE_BYTES];  // 1,856 B decoded 32-line stripe
 static uint32_t t_flash_wait;       // first failed flash read of the current stall (0 = none)
 static bool img_open;
 static bool inited;
@@ -218,23 +230,92 @@ static void start_reset(pstate_t ret, uint8_t e)
   st = S_RST1;
 }
 
-// one panel line (PANEL_LINE_BYTES) of the current picture as the source holds it; false = not available right now (flash busy)
+static uint32_t lp_addr(int lp)
+{
+  return (uint32_t)slot_secs[(uint32_t)lp >> 4] * FL_SECTOR + ((uint32_t)lp & 15u) * FL_PAGE;
+}
+
+// one panel line (PANEL_LINE_BYTES) of the current picture as the source holds it; false = not available right now (flash busy / loading stripe)
 static bool get_line_src(int l, uint8_t *out)
 {
   switch (src) {
     case PSRC_SLOT: {
-      uint32_t boff = (uint32_t)l * PANEL_LINE_BYTES;
-      int pi = (int)(boff >> 8);
-      uint32_t in_pg = boff & 0xFFu;
-      if (in_pg + PANEL_LINE_BYTES <= 256u) {
-        if (pg_idx != pi) {
-          if (!fl_read_page(FL_SLOT_BASE(slot_no) + (uint32_t)pi * 256u, pg, 256u)) return false;
-          pg_idx = pi;
+      if (slot_codec == SLD_CODEC_GSZ1) {
+        if (!gsz_hdr_loaded) {
+          uint8_t hb[GSZ1_HDR_BYTES];
+          if (!fl_read_page(sld2_payload_addr(slot_secs, 0u), hb, GSZ1_HDR_BYTES)) return false;
+          if (!gsz1_parse_hdr(hb, slot_stored, &gsz_hdr)) { gsz_corrupt = true; return false; }
+          gsz_hdr_loaded = true;
+          gsz_stripe_cur = -1;
+          gsz_loading_stripe = -1;
+          gsz_progress = true;
+          return false;
+        }
+        int s = l / (int)GSZ1_STRIPE_LINES;
+        int k = l % (int)GSZ1_STRIPE_LINES;
+        if (gsz_stripe_cur != s) {
+          if (gsz_loading_stripe != s) { gsz_loading_stripe = s; gsz_load_off = 0u; }
+          uint16_t raw_len = gsz_hdr.len[s];
+          uint32_t slen = (uint32_t)(raw_len & 0x7FFFu);
+          bool is_raw = (raw_len & GSZ1_RAW_FLAG) != 0u;
+          uint8_t *dst = is_raw ? stripe_buf : up_scratch_buf();
+          while (gsz_load_off < slen) {
+            uint32_t pay_off = (uint32_t)gsz_hdr.off[s] + gsz_load_off;
+            uint32_t abs_off = pay_off + FL_PAGE;
+            uint32_t in_sec = abs_off & (FL_SECTOR - 1u);
+            uint32_t chunk = slen - gsz_load_off;
+            if (chunk > FL_PAGE) chunk = FL_PAGE;
+            if (chunk > FL_SECTOR - in_sec) chunk = FL_SECTOR - in_sec;
+            uint32_t addr = (uint32_t)slot_secs[abs_off >> 12] * FL_SECTOR + in_sec;
+            if (!fl_read_page(addr, dst + gsz_load_off, chunk)) return false;
+            gsz_load_off += chunk;
+            gsz_progress = true;
+            if (gsz_load_off < slen) return false;   // <= 1 flash page read per panel_poll() tick for BLE timing
+          }
+          if (!is_raw) {
+            uint32_t out_n = 0u;
+            if (!inflate_block(dst, slen, stripe_buf, GSZ1_STRIPE_BYTES, &out_n) || out_n != GSZ1_STRIPE_BYTES) {
+              gsz_corrupt = true;
+              return false;
+            }
+          }
+          gsz_stripe_cur = s;
+          gsz_loading_stripe = -1;
+        }
+        memcpy(out, stripe_buf + (uint32_t)k * PANEL_LINE_BYTES, PANEL_LINE_BYTES);
+        run_crc = up_crc32(run_crc, out, PANEL_LINE_BYTES);
+        return true;
+      }
+
+      // Raw 27,840 B frame stored across SLD2 non-contiguous sectors (logical pages 1..109)
+      uint32_t abs_off = (uint32_t)l * PANEL_LINE_BYTES + FL_PAGE;
+      int lp = (int)(abs_off >> 8);
+      uint32_t in_pg = abs_off & 0xFFu;
+      if (in_pg + PANEL_LINE_BYTES <= FL_PAGE) {
+        if (pg_idx != lp) {
+          if (!fl_read_page(lp_addr(lp), pg, FL_PAGE)) return false;
+          pg_idx = lp;
         }
         memcpy(out, pg + in_pg, PANEL_LINE_BYTES);
       } else {
-        // Line straddles a 256-byte flash page boundary (e.g. 58 B/line on 480x232)
-        if (!fl_read_page(FL_SLOT_BASE(slot_no) + boff, out, PANEL_LINE_BYTES)) return false;
+        uint32_t first = FL_PAGE - in_pg;
+        if (raw_part_line != l) {
+          if (pg_idx != lp) {
+            if (!fl_read_page(lp_addr(lp), pg, FL_PAGE)) return false;
+            pg_idx = lp;
+          }
+          memcpy(raw_part, pg + in_pg, first);
+          raw_part_len = (uint8_t)first;
+          raw_part_line = l;
+          if (ll_connected()) { gsz_progress = true; return false; }
+        }
+        if (pg_idx != lp + 1) {
+          if (!fl_read_page(lp_addr(lp + 1), pg, FL_PAGE)) return false;
+          pg_idx = lp + 1;
+        }
+        memcpy(out, raw_part, raw_part_len);
+        memcpy(out + raw_part_len, pg, PANEL_LINE_BYTES - raw_part_len);
+        raw_part_line = -1;
       }
       run_crc = up_crc32(run_crc, out, PANEL_LINE_BYTES);
       return true;
@@ -381,18 +462,28 @@ static void run(void)
         img_open = true;
         run_crc = 0;
         pg_idx = -1;
+        raw_part_line = -1;
+        gsz_hdr_loaded = false;
+        gsz_corrupt = false;
+        gsz_progress = false;
+        gsz_stripe_cur = -1;
+        gsz_loading_stripe = -1;
+        gsz_load_off = 0u;
         rot_run = rotate_cfg;
       }
       int n = ll_connected() ? 1 : IMG_LINES_ADV;
       uint8_t line[PANEL_LINE_BYTES];
       while (n-- > 0 && img_line < cur_lines) {
-        if (!get_line(img_line, line)) {        // the flash is busy with something else: try again in the next call
+        if (!get_line(img_line, line)) {        // flash busy, multi-page stripe fetch, or corrupt stream
+          if (gsz_corrupt) { img_open = false; fail(E_FLASH); break; }
+          if (gsz_progress) { t_flash_wait = 0; gsz_progress = false; break; }
           uint32_t now = RAIL_GetTime();
           if (!t_flash_wait) t_flash_wait = now | 1u;
           else if ((uint32_t)(now - t_flash_wait) > 5000000u) { img_open = false; fail(E_FLASH); }
           break;
         }
         t_flash_wait = 0;
+        gsz_progress = false;
         for (int i = 0; i < cur_line_bytes; i++) wbyte(line[i]);
         img_line++;
       }
@@ -494,10 +585,14 @@ static bool begin(panel_src_t source)
 
 bool panel_show_splash(void) { shown = 0; return begin(PSRC_SPLASH); }
 
-bool panel_show_slot(uint8_t slot, uint32_t crc)
+bool panel_show_slot_ex(uint8_t slot, const uint8_t sectors[FL_SLD_MAX_SECS],
+                        uint8_t codec, uint32_t stored_bytes, uint32_t raw_crc)
 {
-  if (slot < 1 || slot > FL_SLOTS || st == S_PWR_A || (st != S_IDLE && st != S_DONE)) return false;
-  slot_no = slot; slot_crc = crc;
+  if (slot < 1u || slot > FL_MAX_SLOTS || !sectors || st == S_PWR_A || (st != S_IDLE && st != S_DONE)) return false;
+  memcpy(slot_secs, sectors, FL_SLD_MAX_SECS);
+  slot_codec = codec;
+  slot_stored = stored_bytes;
+  slot_crc = raw_crc;
   if (!begin(PSRC_SLOT)) return false;
   shown = slot;
   return true;

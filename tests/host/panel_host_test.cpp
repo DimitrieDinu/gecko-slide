@@ -35,12 +35,15 @@ bool ll_connected(void) { return g_connected; }
 uint32_t ll_free_us(void) { return g_connected ? g_free_us : 1000000u; }
 // flash model for the slot source
 static uint8_t flash_mem[FL_MAX_SIZE];
-uint32_t fl_size(void)     { return 0x40000u; }
-uint8_t  fl_slots(void)    { return 8u; }
-uint32_t fl_test_lo(void)  { return FL_SLOT_BASE(9u); }
-uint32_t fl_test_end(void) { return 0x3E000u; }
-uint32_t fl_cfg_a(void)    { return 0x3E000u; }
-uint32_t fl_cfg_b(void)    { return 0x3F000u; }
+static uint8_t g_scratch[2048];
+uint8_t *up_scratch_buf(void)  { return g_scratch; }
+uint32_t fl_size(void)         { return 0x40000u; }
+uint8_t  fl_data_sectors(void) { return 62u; }
+uint8_t  fl_slots(void)        { return FL_MAX_SLOTS; }
+uint32_t fl_test_lo(void)      { return 0x3E000u; }
+uint32_t fl_test_end(void)     { return 0x3E000u; }
+uint32_t fl_cfg_a(void)        { return 0x3E000u; }
+uint32_t fl_cfg_b(void)        { return 0x3F000u; }
 static int flash_deny_pct;         // percent of reads that fail ("flash busy")
 static bool flash_dead;
 bool fl_read_page(uint32_t a, uint8_t *b, uint32_t n)
@@ -57,6 +60,7 @@ uint32_t up_crc32(uint32_t crc, const uint8_t *p, uint32_t n)
   while (n--) { crc ^= *p++; crc = (crc >> 4) ^ t[crc & 15u]; crc = (crc >> 4) ^ t[crc & 15u]; }
   return ~crc;
 }
+#include "../../firmware/src/ble_inflate.c"
 #include "../../firmware/src/ble_splash.c"
 #include "../../firmware/src/ble_panel.c"
 
@@ -179,8 +183,11 @@ static void init_regs(void)
 }
 
 // ---- run
-enum { K_SPLASH, K_SLOT, K_SLOT_BADCRC, K_FILL_WHITE, K_SLOT_DEAD, K_SLOT_ROT };
-static uint32_t frame_crc;
+enum { K_SPLASH, K_SLOT, K_SLOT_BADCRC, K_FILL_WHITE, K_SLOT_DEAD, K_SLOT_ROT, K_GSZ1, K_GSZ1_ROT, K_GSZ1_CORRUPT };
+static uint32_t frame_crc, gsz_raw_crc, gsz_stored_len;
+static uint8_t raw_ref[PANEL_FRAME_BYTES], gsz_ref[PANEL_FRAME_BYTES];
+static const uint8_t raw_secs[FL_SLD_MAX_SECS] = { 50, 3, 27, 61, 12, 8, 44 };
+static const uint8_t gsz_secs[FL_SLD_MAX_SECS] = { 19, 4, 33, 55, 0xFF, 0xFF, 0xFF };
 static int run_once(const char *name, bool connected, uint32_t free_pattern, int kind)
 {
   memset(modeL, 0, sizeof modeL); memset(modeH, 0, sizeof modeH); memset(dout, 0, sizeof dout);
@@ -191,12 +198,18 @@ static int run_once(const char *name, bool connected, uint32_t free_pattern, int
   logf = fopen(fn, "w");
   memset((void *)&g_diag, 0, sizeof g_diag);
   flash_dead = (kind == K_SLOT_DEAD);
-  panel_set_rotate(kind == K_SLOT_ROT);
+  panel_set_rotate(kind == K_SLOT_ROT || kind == K_GSZ1_ROT);
   bool started = false;
   switch (kind) {
     case K_SPLASH: started = panel_show_splash(); break;
-    case K_SLOT: case K_SLOT_DEAD: case K_SLOT_ROT: started = panel_show_slot(3, frame_crc); break;
-    case K_SLOT_BADCRC: started = panel_show_slot(3, frame_crc ^ 1u); break;
+    case K_SLOT: case K_SLOT_DEAD: case K_SLOT_ROT:
+      started = panel_show_slot_ex(3, raw_secs, SLD_CODEC_RAW, PANEL_FRAME_BYTES, frame_crc); break;
+    case K_SLOT_BADCRC:
+      started = panel_show_slot_ex(3, raw_secs, SLD_CODEC_RAW, PANEL_FRAME_BYTES, frame_crc ^ 1u); break;
+    case K_GSZ1: case K_GSZ1_ROT:
+      started = panel_show_slot_ex(7, gsz_secs, SLD_CODEC_GSZ1, gsz_stored_len, gsz_raw_crc); break;
+    case K_GSZ1_CORRUPT:
+      started = panel_show_slot_ex(7, gsz_secs, SLD_CODEC_GSZ1, gsz_stored_len - 1u, gsz_raw_crc); break;
     case K_FILL_WHITE: started = panel_show_fill(1); break;
   }
   if (!started) { printf("[%s] panel_show failed to start\n", name); return 1; }
@@ -222,27 +235,33 @@ static int run_once(const char *name, bool connected, uint32_t free_pattern, int
   int ok = 1; for (int i = 0; i < 112; i++) if (otp[i] != otp_model(i)) ok = 0;
   printf("%s\n", ok ? "yes" : "NO");
   int bad = violations + (panel_done() ? 0 : 1);
-  if (kind == K_SLOT_DEAD) {                    // flash never answers: the update must end with error 11 and never switch the DC/DC on
+  if (kind == K_SLOT_DEAD || kind == K_GSZ1_CORRUPT) {
     FILE *lf = fopen(fn, "r"); char ln[256]; int dcdc = 0;
     while (lf && fgets(ln, sizeof ln, lf)) if (strncmp(ln, "04", 2) == 0) dcdc = 1;
     if (lf) fclose(lf);
-    printf("      flash dead: error %u (expect 11), DC/DC command seen %d (expect 0), status %d\n", g_diag.pn_err, dcdc, (int)panel_status());
+    printf("      error path (%s): error %u (expect 11), DC/DC command seen %d (expect 0), status %d\n", name, g_diag.pn_err, dcdc, (int)panel_status());
     return bad + (g_diag.pn_err != 11) + dcdc + (panel_status() != PST_DONE_ERR) + (pin(2, 6) != 1);
   }
   bad += (g_diag.pn_err ? 1 : 0) + (nimg != PANEL_FRAME_BYTES);
   if (kind == K_SLOT || kind == K_SLOT_BADCRC) {
-    int diff = memcmp(img, flash_mem + FL_SLOT_BASE(3), PANEL_FRAME_BYTES);
-    printf("      slot frame equals flash content: %s | crc mismatch counter %u (expect %d)\n", diff ? "NO" : "yes", g_diag.pn_crc_bad, kind == K_SLOT_BADCRC);
+    int diff = memcmp(img, raw_ref, PANEL_FRAME_BYTES);
+    printf("      slot frame equals raw ref: %s | crc mismatch counter %u (expect %d)\n", diff ? "NO" : "yes", g_diag.pn_crc_bad, kind == K_SLOT_BADCRC);
     bad += (diff != 0) + (g_diag.pn_crc_bad != (kind == K_SLOT_BADCRC ? 1u : 0u));
   }
-  if (kind == K_SLOT_ROT) {                     // the slot comes out turned by 180 degrees: line order and pixel order reversed; the CRC check is skipped for a turned picture
+  if (kind == K_GSZ1) {
+    int diff = memcmp(img, gsz_ref, PANEL_FRAME_BYTES);
+    printf("      GSZ1 frame equals ref: %s | crc mismatch counter %u (expect 0)\n", diff ? "NO" : "yes", g_diag.pn_crc_bad);
+    bad += (diff != 0) + (g_diag.pn_crc_bad != 0u);
+  }
+  if (kind == K_SLOT_ROT || kind == K_GSZ1_ROT) {
+    const uint8_t *ref = (kind == K_GSZ1_ROT) ? gsz_ref : raw_ref;
     int diff = 0;
     for (int l = 0; l < PANEL_LINES; l++) for (int i = 0; i < PANEL_LINE_BYTES; i++) {
-      uint8_t s = flash_mem[FL_SLOT_BASE(3) + (PANEL_LINES - 1 - l) * PANEL_LINE_BYTES + (PANEL_LINE_BYTES - 1 - i)];
+      uint8_t s = ref[(PANEL_LINES - 1 - l) * PANEL_LINE_BYTES + (PANEL_LINE_BYTES - 1 - i)];
       uint8_t want = (uint8_t)(((s & 3u) << 6) | ((s & 0xCu) << 2) | ((s & 0x30u) >> 2) | ((s >> 6) & 3u));
       if (img[l * PANEL_LINE_BYTES + i] != want) diff++;
     }
-    printf("      slot turned by 180 degrees: bytes that differ from the reversed flash content: %d (expect 0), crc mismatch counter %u (expect 0)\n", diff, g_diag.pn_crc_bad);
+    printf("      slot turned by 180 degrees (%s): diff %d (expect 0), crc mismatch %u (expect 0)\n", name, diff, g_diag.pn_crc_bad);
     bad += diff + (g_diag.pn_crc_bad != 0);
   }
   if (kind == K_FILL_WHITE) {
@@ -259,8 +278,51 @@ int main(void)
   img = (uint8_t *)malloc(PANEL_FRAME_BYTES + 128);
   srand(7);
   memset(flash_mem, 0xFF, sizeof flash_mem);
-  for (int i = 0; i < (int)PANEL_FRAME_BYTES; i++) flash_mem[FL_SLOT_BASE(3) + i] = (uint8_t)(rand() >> 7);
-  frame_crc = up_crc32(0, flash_mem + FL_SLOT_BASE(3), PANEL_FRAME_BYTES);
+  for (int i = 0; i < (int)PANEL_FRAME_BYTES; i++) {
+    raw_ref[i] = (uint8_t)(rand() >> 7);
+    flash_mem[sld2_payload_addr(raw_secs, (uint32_t)i)] = raw_ref[i];
+  }
+  frame_crc = up_crc32(0, raw_ref, PANEL_FRAME_BYTES);
+
+  // Build a mixed GSZ1 payload (stored deflate blocks + raw-flag stripes + repeating fixed Huffman stripes)
+  {
+    // Fixed-Huffman compressed 1,856 bytes of 0xAA (verified RFC 1951): build simple stored blocks + raw-flag stripes
+    static uint8_t gsz_blob[FL_SLD_MAX_BYTES];
+    uint32_t pos = GSZ1_HDR_BYTES;
+    uint16_t slens[GSZ1_STRIPES];
+    for (uint32_t s = 0; s < GSZ1_STRIPES; s++) {
+      uint8_t *sr = gsz_ref + s * GSZ1_STRIPE_BYTES;
+      for (uint32_t k = 0; k < GSZ1_STRIPE_BYTES; k++) sr[k] = (uint8_t)((s * 37u + k * 13u) & 0xFFu);
+      if (s % 3 == 0) {
+        // Raw stripe (GSZ1_RAW_FLAG)
+        memcpy(gsz_blob + pos, sr, GSZ1_STRIPE_BYTES);
+        slens[s] = (uint16_t)(GSZ1_RAW_FLAG | GSZ1_STRIPE_BYTES);
+        pos += GSZ1_STRIPE_BYTES;
+      } else {
+        // Verified RFC 1951 raw Deflate for 1,856 bytes of 0x55
+        memset(sr, 0x55, GSZ1_STRIPE_BYTES);
+        static const uint8_t defl_55_1856[] = {
+          0x0b, 0x0d, 0x1d, 0x05, 0xa3, 0x60, 0x14, 0x8c, 0x82, 0x51, 0x30, 0x0a, 0x46, 0x01, 0xa9, 0x00, 0x00
+        };
+        memcpy(gsz_blob + pos, defl_55_1856, sizeof(defl_55_1856));
+        slens[s] = (uint16_t)sizeof(defl_55_1856);
+        pos += sizeof(defl_55_1856);
+      }
+    }
+    gsz_raw_crc = up_crc32(0, gsz_ref, PANEL_FRAME_BYTES);
+    memcpy(gsz_blob, "GSZ1", 4);
+    gsz_blob[4] = GSZ1_STRIPE_LINES; gsz_blob[5] = GSZ1_STRIPES; gsz_blob[6] = 0; gsz_blob[7] = 0;
+    gsz_blob[8] = (uint8_t)gsz_raw_crc; gsz_blob[9] = (uint8_t)(gsz_raw_crc >> 8);
+    gsz_blob[10] = (uint8_t)(gsz_raw_crc >> 16); gsz_blob[11] = (uint8_t)(gsz_raw_crc >> 24);
+    for (uint32_t s = 0; s < GSZ1_STRIPES; s++) {
+      gsz_blob[12 + s * 2] = (uint8_t)slens[s];
+      gsz_blob[13 + s * 2] = (uint8_t)(slens[s] >> 8);
+    }
+    gsz_stored_len = pos;
+    for (uint32_t i = 0; i < gsz_stored_len; i++) {
+      flash_mem[sld2_payload_addr(gsz_secs, i)] = gsz_blob[i];
+    }
+  }
   int bad = 0;
   bad += run_once("splash_adv", false, 0, K_SPLASH);
   FILE *f = fopen("panel_image_adv.bin", "wb"); fwrite(img, 1, PANEL_FRAME_BYTES, f); fclose(f);
@@ -275,6 +337,12 @@ int main(void)
   bad += run_once("fill_white", false, 0, K_FILL_WHITE);
   bad += run_once("slot_rot", false, 0, K_SLOT_ROT);
   panel_set_rotate(false);
+  flash_deny_pct = 30;
+  bad += run_once("gsz1_conn_flaky", true, 4, K_GSZ1);
+  flash_deny_pct = 0;
+  bad += run_once("gsz1_rot", false, 0, K_GSZ1_ROT);
+  panel_set_rotate(false);
+  bad += run_once("gsz1_corrupt", false, 0, K_GSZ1_CORRUPT);
   bad += run_once("slot_flash_dead", false, 0, K_SLOT_DEAD);
   {   // temperature handed to the panel: the set value, or the chip sensor in auto mode (rounded, clamped, falls back when not ready)
     struct { int16_t dc; bool au; int8_t set; int8_t want; } tc[] = { { 234, false, 21, 21 }, { 234, true, 21, 23 }, { 236, true, 21, 24 }, { -35, true, 21, -4 },

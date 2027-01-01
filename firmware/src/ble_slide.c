@@ -1,9 +1,10 @@
-// SES V300: slideshow logic, see ble_slide.h
+// SES V300 (Gecko Slide): slideshow logic & SLD2 dynamic 4 KiB sector pool, see ble_slide.h
 #include <string.h>
 #include "ble_slide.h"
 #include "ble_batt.h"
 #include "ble_panel.h"
 #include "ble_flash.h"
+#include "ble_inflate.h"
 #include "ble_led.h"
 #include "ble_up.h"
 #include "ble_ll.h"
@@ -16,34 +17,39 @@
 #define ENTRY_MAGIC 0x31534553u            // "SES1"
 
 static slide_cfg_t cfg;
-static slot_info_t slots[FL_MAX_SLOTS + 1]; // index 1..FL_SLOTS
+static slot_info_t slots[FL_MAX_SLOTS + 1];      // index 1..FL_MAX_SLOTS
+static slot_info_t scan_slots[FL_MAX_SLOTS + 1]; // staging table during scan_poll
+static uint8_t sec_used[FL_MAX_DATA_SECS];       // 1 = claimed by a winning valid slot
+static uint8_t free_secs;
+static uint32_t max_gen;
 static uint8_t cur_slot;
-static uint8_t clean_seq[5];               // fill colour codes of the running cleaning sequence
-static uint8_t clean_len, clean_pos;       // sequence length / next step (clean_len 0 = none running)
-static uint8_t clean_slot;                 // a white full-screen update is running; this slide follows it (0 = none)
-static uint8_t changes;                    // slide changes since the last full-screen update
-static uint32_t cfg_sec;                   // active settings sector (ping-pong between fl_cfg_a and fl_cfg_b)
-static uint32_t prog_sec;                  // sector currently being erased/programmed
-static uint32_t cfg_seq;                   // sequence counter of the newest valid entry
-static uint32_t log_next;                  // index of the first free log entry in cfg_sec (LOG_ENTRIES = full)
+static uint8_t clean_seq[5];
+static uint8_t clean_len, clean_pos;
+static uint8_t clean_slot;
+static uint8_t changes;
+static uint32_t cfg_sec;
+static uint32_t prog_sec;
+static uint32_t cfg_seq;
+static uint32_t log_next;
 static bool persist_pending;
 static uint8_t persist_err;
 
 typedef enum { P_IDLE, P_ERASE, P_PROG } pstate_t;
 static pstate_t ps;
 static uint8_t entry[ENTRY_SIZE];
-static uint8_t secret[8];                  // per-tag random secret (see ble_acc.h)
+static uint8_t secret[8];
 static bool have_secret;
 
 static bool scan_wanted;
-static uint8_t scan_idx;                   // 1..10 while scanning, 0 = not scanning
+static bool scan_active;
+static uint8_t scan_sec;                         // 0..fl_data_sectors()-1 while scanning
+static uint32_t scan_max_gen;
 
 static uint32_t last_us, acc_us, uptime_s;
-static uint32_t due_s;                     // uptime at which the next automatic change happens (0xFFFFFFFF = none)
+static uint32_t due_s;
 static bool was_busy;
 static bool event_pending;
 static uint8_t ev_status, ev_err, ev_src, ev_shown;
-static bool was_up_idle = true;
 static uint32_t rng = 0x2545F491u;
 static bool tx_apply_due;
 static int16_t tx_actual;
@@ -51,12 +57,34 @@ static int16_t tx_actual;
 static uint32_t rd32(const uint8_t *p) { return p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
 static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
+static void rebuild_pool_bitmap(void)
+{
+  uint8_t nsec = fl_data_sectors();
+  if (nsec > FL_MAX_DATA_SECS) nsec = FL_MAX_DATA_SECS;
+  memset(sec_used, 0, sizeof(sec_used));
+  uint32_t vm = 0;
+  uint8_t used = 0;
+  for (uint8_t s = 1u; s <= FL_MAX_SLOTS; s++) {
+    if (!slots[s].valid) continue;
+    if (slots[s].show) vm |= (1u << s);
+    for (uint8_t k = 0; k < slots[s].num_sectors && k < FL_SLD_MAX_SECS; k++) {
+      uint8_t ps_idx = slots[s].sectors[k];
+      if (ps_idx < nsec && !sec_used[ps_idx]) {
+        sec_used[ps_idx] = 1u;
+        used++;
+      }
+    }
+  }
+  free_secs = (used <= nsec) ? (uint8_t)(nsec - used) : 0u;
+  g_diag.sl_valid = vm;
+}
+
 static void set_defaults(slide_cfg_t *c)
 {
   c->enabled = 1;
   c->mode = 0;
   c->interval_min = 60;
-  c->mask = (uint16_t)((1u << (FL_SLOTS + 1u)) - 2u);  // slots 1..FL_SLOTS
+  c->mask = SLIDE_MASK_ALL;
   c->clean_n = 10;
   c->clean_mode = 0;
   c->batt_low = 70;
@@ -74,7 +102,7 @@ static void sanitize(slide_cfg_t *c)
   c->nfc = c->nfc ? 1u : 0u;
   if (c->interval_min < 1u) c->interval_min = 1u;
   if (c->interval_min > 1440u) c->interval_min = 1440u;
-  c->mask &= (uint16_t)((1u << (FL_SLOTS + 1u)) - 2u);
+  c->mask &= SLIDE_MASK_ALL;
   if (c->clean_mode > 2u) c->clean_mode = 0u;
   if (c->batt_low < 10u || c->batt_low > 200u) c->batt_low = 70u;
   if (c->batt_crit < 5u || c->batt_crit > c->batt_low) c->batt_crit = c->batt_low < 50u ? c->batt_low : 50u;
@@ -92,12 +120,12 @@ static void apply_led_cfg(const slide_cfg_t *c)
                  (uint8_t)((c->flags & SLIDE_FLAG_LED_BRI_MSK) >> SLIDE_FLAG_LED_BRI_SH));
 }
 
-// ---- settings log ----------------------------------------------------------------------------------------------------
+// ---- settings log (v5 supports 32-bit mask; v4 entries are read seamlessly on upgrade) -------------------------------
 static void pack_entry(uint8_t *e, const slide_cfg_t *c, uint32_t seq)
 {
   memset(e, 0xFF, ENTRY_SIZE);
   wr32(e, ENTRY_MAGIC);
-  e[4] = 4;                                // layout version
+  e[4] = 5;                                // layout version 5 (32-bit slideshow mask)
   e[5] = c->enabled; e[6] = c->mode; e[7] = (uint8_t)c->mask;
   e[8] = (uint8_t)c->interval_min; e[9] = (uint8_t)(c->interval_min >> 8);
   e[10] = (uint8_t)c->temp_c; e[11] = (uint8_t)c->tx_dbm;
@@ -106,16 +134,30 @@ static void pack_entry(uint8_t *e, const slide_cfg_t *c, uint32_t seq)
   e[16] = c->batt_low; e[17] = c->batt_crit; e[18] = c->flags;
   wr32(e + 20, seq);
   memcpy(e + 24, secret, 8);
-  wr32(e + 32, up_crc32(0, e, 32));
+  e[32] = (uint8_t)(c->mask >> 16);
+  e[33] = (uint8_t)(c->mask >> 24);
+  e[34] = 0u; e[35] = 0u;
+  wr32(e + 36, up_crc32(0, e, 36));
 }
 
 static bool unpack_entry(const uint8_t *e, slide_cfg_t *c, uint32_t *seq, uint8_t sec_out[8])
 {
-  if (rd32(e) != ENTRY_MAGIC || e[4] != 4 || rd32(e + 32) != up_crc32(0, e, 32)) return false;
+  if (rd32(e) != ENTRY_MAGIC) return false;
+  uint32_t mask_hi = 0u;
+  if (e[4] == 4u) {
+    if (rd32(e + 32) != up_crc32(0, e, 32)) return false;
+  } else if (e[4] == 5u) {
+    if (rd32(e + 36) != up_crc32(0, e, 36)) return false;
+    mask_hi = ((uint32_t)e[32] << 16) | ((uint32_t)e[33] << 24);
+  } else {
+    return false;
+  }
   uint32_t q = rd32(e + 20);
-  *seq = (q == 0xFFFFFFFFu) ? 0u : q;      // legacy entries before ping-pong had 0xFFFFFFFF
+  *seq = (q == 0xFFFFFFFFu) ? 0u : q;
   memcpy(sec_out, e + 24, 8);
-  c->enabled = e[5]; c->mode = e[6]; c->mask = (uint16_t)(e[7] | (e[13] << 8)); c->clean_n = e[14]; c->clean_mode = e[15];
+  c->enabled = e[5]; c->mode = e[6];
+  c->mask = (uint32_t)e[7] | ((uint32_t)e[13] << 8) | mask_hi;
+  c->clean_n = e[14]; c->clean_mode = e[15];
   c->batt_low = e[16]; c->batt_crit = e[17]; c->flags = e[18] == 0xFFu ? 0u : e[18];
   c->interval_min = (uint16_t)(e[8] | (e[9] << 8));
   c->temp_c = (int8_t)e[10]; c->tx_dbm = (int8_t)e[11]; c->nfc = e[12];
@@ -197,7 +239,6 @@ static void load_settings(void)
 
 const uint8_t *slide_secret(void) { return secret; }
 
-// persist: append to cfg_sec; when full, erase the OTHER sector first while cfg_sec keeps the valid copy intact
 static void persist_poll(void)
 {
   if (ps == P_IDLE) {
@@ -235,38 +276,129 @@ static void persist_poll(void)
   fl_set_range(FL_TEST_LO, FL_TEST_END);
 }
 
-bool slide_deep_ok(void) { return (cfg.flags & 1u) && !clean_len && ps == P_IDLE && !scan_wanted && !persist_pending; }
+bool slide_deep_ok(void) { return (cfg.flags & 1u) && !clean_len && ps == P_IDLE && !scan_wanted && !scan_active && !persist_pending; }
 bool slide_flash_busy(void) { return ps != P_IDLE; }
 
-// ---- slot table ------------------------------------------------------------------------------------------------------
+// ---- SLD2 sector-pool scan & allocation ------------------------------------------------------------------------------
+static bool parse_sld2_hdr(const uint8_t r[SLD2_HDR_BYTES], uint8_t phys_sec, uint8_t nsec_total,
+                           uint8_t *slot_out, slot_info_t *info)
+{
+  if (memcmp(r, "SLD2", 4) != 0) return false;
+  if (rd32(r + 32) != up_crc32(0, r, 32)) return false;
+  uint8_t slot_id = r[4], codec = r[5], nsec = r[6];
+  if (slot_id < 1u || slot_id > FL_MAX_SLOTS) return false;
+  if (codec > SLD_CODEC_GSZ1) return false;
+  if (nsec < 1u || nsec > FL_SLD_MAX_SECS) return false;
+  if (r[24] != phys_sec) return false;
+  for (uint8_t k = 0; k < nsec; k++) {
+    uint8_t s = r[24u + k];
+    if (s >= nsec_total) return false;
+    for (uint8_t j = 0; j < k; j++) if (r[24u + j] == s) return false;
+  }
+  uint32_t gen = rd32(r + 8);
+  uint32_t total = rd32(r + 12);
+  uint32_t cap = (uint32_t)nsec * FL_SECTOR - FL_PAGE;
+  if (gen == 0u || total == 0u || total > cap) return false;
+
+  memset(info, 0, sizeof(*info));
+  info->valid = true;
+  info->codec = codec;
+  info->num_sectors = nsec;
+  info->generation = gen;
+  info->total = total;
+  info->crc = rd32(r + 16);
+  info->raw_crc = rd32(r + 20);
+  memset(info->sectors, 0xFF, sizeof(info->sectors));
+  for (uint8_t k = 0; k < nsec; k++) info->sectors[k] = r[24u + k];
+  info->show = (codec == SLD_CODEC_RAW) ? (total == SLIDE_FRAME_BYTES)
+                                        : (total >= GSZ1_HDR_BYTES && total <= FL_SLD_MAX_BYTES);
+  *slot_out = slot_id;
+  return true;
+}
+
 static void scan_poll(void)
 {
-  if (!scan_idx) {
+  uint8_t nsec = fl_data_sectors();
+  if (nsec > FL_MAX_DATA_SECS) nsec = FL_MAX_DATA_SECS;
+  if (!scan_active) {
     if (!scan_wanted || !up_idle() || ps != P_IDLE || fl_busy() || panel_flash_busy()) return;
     scan_wanted = false;
-    scan_idx = 1;
+    scan_active = true;
+    scan_sec = 0u;
+    scan_max_gen = 0u;
+    memset(scan_slots, 0, sizeof(scan_slots));
   }
-  uint8_t r[16];
-  if (!fl_read_page(FL_SLOT_BASE(scan_idx) + FL_SLOT_REC, r, sizeof(r))) return;
-  slot_info_t *s = &slots[scan_idx];
-  s->valid = (memcmp(r, "SLD1", 4) == 0) && rd32(r + 4) != 0 && rd32(r + 4) <= FL_SLOT_REC;
-  s->total = s->valid ? rd32(r + 4) : 0;
-  s->crc = s->valid ? rd32(r + 8) : 0;
-  s->show = s->valid && s->total == SLIDE_FRAME_BYTES;
-  if (++scan_idx > FL_SLOTS) {
-    scan_idx = 0;
-    uint32_t vm = 0;
-    for (int i = 1; i <= (int)FL_SLOTS; i++) if (slots[i].show) vm |= 1u << i;
-    g_diag.sl_valid = vm;
+  uint8_t r[SLD2_HDR_BYTES];
+  if (!fl_read_page((uint32_t)scan_sec * FL_SECTOR, r, sizeof(r))) return;
+  uint8_t sid = 0u;
+  slot_info_t info;
+  if (parse_sld2_hdr(r, scan_sec, nsec, &sid, &info)) {
+    if (info.generation > scan_max_gen) scan_max_gen = info.generation;
+    if (!scan_slots[sid].valid || info.generation > scan_slots[sid].generation) {
+      scan_slots[sid] = info;
+    }
+  }
+  if (++scan_sec >= nsec) {
+    memcpy(slots, scan_slots, sizeof(slots));
+    if (scan_max_gen > max_gen) max_gen = scan_max_gen;
+    scan_active = false;
+    rebuild_pool_bitmap();
   }
 }
 
 void slide_rescan(void) { scan_wanted = true; }
-bool slide_scanning(void) { return scan_wanted || scan_idx != 0; }
-const slot_info_t *slide_slot(uint8_t slot) { return &slots[slot < 1 || slot > FL_SLOTS ? 0 : slot]; }
+bool slide_scanning(void) { return scan_wanted || scan_active; }
+const slot_info_t *slide_slot(uint8_t slot) { return &slots[slot < 1u || slot > FL_MAX_SLOTS ? 0u : slot]; }
 uint8_t slide_current(void) { return cur_slot; }
 uint32_t slide_uptime_s(void) { return uptime_s; }
 const slide_cfg_t *slide_cfg(void) { return &cfg; }
+uint8_t slide_free_sectors(void) { return free_secs; }
+uint32_t slide_next_gen(void) { return ++max_gen; }
+
+bool slide_plan_alloc(uint8_t slot, uint8_t need, uint8_t out_secs[FL_SLD_MAX_SECS], bool *atomic)
+{
+  if (slot < 1u || slot > FL_MAX_SLOTS || need < 1u || need > FL_SLD_MAX_SECS) return false;
+  uint8_t nsec = fl_data_sectors();
+  if (nsec > FL_MAX_DATA_SECS) nsec = FL_MAX_DATA_SECS;
+  memset(out_secs, 0xFF, FL_SLD_MAX_SECS);
+
+  // Pass 1: try to satisfy completely from purely free sectors (power-loss atomic replace!)
+  uint8_t got = 0u;
+  for (uint8_t s = 0u; s < nsec && got < need; s++) {
+    if (!sec_used[s]) out_secs[got++] = s;
+  }
+  if (got == need) {
+    if (atomic) *atomic = true;
+    return true;
+  }
+
+  // Pass 2: reuse target slot's existing sectors if free + old >= need (in-place replace)
+  const slot_info_t *old = &slots[slot];
+  if (old->valid && (uint32_t)got + old->num_sectors >= need) {
+    for (uint8_t k = 0u; k < old->num_sectors && got < need; k++) {
+      out_secs[got++] = old->sectors[k];
+    }
+    if (atomic) *atomic = false;
+    return true;
+  }
+  return false;
+}
+
+void slide_commit_slot(uint8_t slot, const slot_info_t *info)
+{
+  if (slot < 1u || slot > FL_MAX_SLOTS || !info) return;
+  slots[slot] = *info;
+  if (info->generation > max_gen) max_gen = info->generation;
+  rebuild_pool_bitmap();
+}
+
+void slide_remove_slot(uint8_t slot)
+{
+  if (slot < 1u || slot > FL_MAX_SLOTS) return;
+  memset(&slots[slot], 0, sizeof(slots[slot]));
+  if (cur_slot == slot) cur_slot = 0u;
+  rebuild_pool_bitmap();
+}
 
 // ---- TX power ---------------------------------------------------------------------------------------------------------
 void slide_apply_tx(void)
@@ -308,7 +440,7 @@ static uint32_t rnd(void)
 static uint8_t pick_next(void)
 {
   uint8_t cand[FL_MAX_SLOTS], n = 0;
-  for (uint8_t s = 1; s <= FL_SLOTS; s++) if (slots[s].show && (cfg.mask & (1u << s))) cand[n++] = s;
+  for (uint8_t s = 1; s <= FL_MAX_SLOTS; s++) if (slots[s].show && (cfg.mask & (1u << s))) cand[n++] = s;
   if (n == 0) return 0;
   if (cfg.mode) {
     if (n == 1) return cand[0];
@@ -316,16 +448,17 @@ static uint8_t pick_next(void)
     do { k = cand[rnd() % n]; } while (k == cur_slot);
     return k;
   }
-  for (uint8_t s = (uint8_t)(cur_slot + 1u); s <= FL_SLOTS; s++) if (slots[s].show && (cfg.mask & (1u << s))) return s;
+  for (uint8_t s = (uint8_t)(cur_slot + 1u); s <= FL_MAX_SLOTS; s++) if (slots[s].show && (cfg.mask & (1u << s))) return s;
   return cand[0];
 }
 
 static uint8_t start_show(uint8_t slot)
 {
-  if (slot < 1 || slot > FL_SLOTS || !slots[slot].show) return SLR_BAD_SLOT;
+  if (slot < 1u || slot > FL_MAX_SLOTS || !slots[slot].show) return SLR_BAD_SLOT;
   if (panel_busy()) return SLR_PANEL_BUSY;
   if (!up_idle() || ps != P_IDLE || fl_busy() || slide_scanning()) return SLR_FLASH_BUSY;
-  if (!panel_show_slot(slot, slots[slot].crc)) return SLR_PANEL_BUSY;
+  const slot_info_t *si = &slots[slot];
+  if (!panel_show_slot_ex(slot, si->sectors, si->codec, si->total, si->raw_crc)) return SLR_PANEL_BUSY;
   cur_slot = slot;
   g_diag.sl_cur = slot;
   return SLR_OK;
@@ -351,7 +484,7 @@ uint8_t slide_next(void)
 {
   uint8_t s = pick_next();
   if (!s) {
-    for (uint8_t i = 1; i <= FL_SLOTS && !s; i++) if (slots[i].show) s = i;
+    for (uint8_t i = 1; i <= FL_MAX_SLOTS && !s; i++) if (slots[i].show) s = i;
   }
   if (!s) return SLR_BAD_SLOT;
   if (cfg.clean_n && batt_level() != BATT_CRIT && (uint8_t)(changes + 1u) >= cfg.clean_n) {
@@ -386,6 +519,9 @@ void slide_init(void)
   (void)fl_start_info();
   cfg_sec = FL_CFG_B;
   prog_sec = FL_CFG_B;
+  max_gen = 0u;
+  memset(slots, 0, sizeof(slots));
+  rebuild_pool_bitmap();
   load_settings();
   panel_set_temp(cfg.temp_c);
   panel_set_auto_temp((cfg.flags & SLIDE_FLAG_AUTO_TEMP) != 0);
@@ -396,7 +532,8 @@ void slide_init(void)
   last_us = RAIL_GetTime();
   rng ^= last_us;
   scan_wanted = true;
-  for (int guard = 0; guard < 100 && slide_scanning(); guard++) scan_poll();
+  scan_active = false;
+  for (int guard = 0; guard < 400 && slide_scanning(); guard++) scan_poll();
   due_s = 0xFFFFFFFFu;
   if ((!PANEL_SPLASH_ENABLE || !(cfg.flags & SLIDE_FLAG_BOOT_SPLASH)) && cfg.enabled) {
     due_s = (uint32_t)cfg.interval_min * 60u;
@@ -429,10 +566,6 @@ void slide_poll(void)
     if (start_show(clean_slot) == SLR_OK) clean_slot = 0;
     else if (!panel_busy() && up_idle() && ps == P_IDLE && !fl_busy() && !slide_scanning() && !slots[clean_slot].show) clean_slot = 0;
   }
-
-  bool idle = up_idle();
-  if (idle && !was_up_idle) scan_wanted = true;
-  was_up_idle = idle;
 
   if (tx_apply_due && (!ll_connected() || ll_free_us() > 2000u)) slide_apply_tx();
   persist_poll();

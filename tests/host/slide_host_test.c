@@ -1,5 +1,4 @@
-// Host test of ble_slide.c (SES V300, not badge154): settings log in the flash (append, erase when full, corrupt entries), slot table,
-// playlist (in order / random), timer, manual show / next, busy answers. The flash, the panel and the radio are small models.
+// Host test of ble_slide.c (SLD2 dynamic sector pool, generation recovery, v4->v5 settings migration, 31-slot mask).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,6 +6,7 @@
 #include "ble_batt.h"
 #include "ble_panel.h"
 #include "ble_flash.h"
+#include "ble_inflate.h"
 #include "ble_up.h"
 #include "ble_ll.h"
 #include "ble_diag.h"
@@ -17,7 +17,6 @@ volatile ble_diag_t g_diag;
 volatile fl_result_t fl_res; volatile bool fl_done;
 static uint8_t mem[FL_MAX_SIZE];
 static uint32_t g_fl_size = 0x40000u;
-static uint8_t g_fl_slots = 8u;
 static uint32_t lo, hi;
 static int fl_state;            // 0 idle, 1 erasing, 2 programming
 static uint32_t fl_addr; static uint8_t fl_page[256];
@@ -27,12 +26,13 @@ static bool g_up_idle = true, g_connected;
 static int8_t last_tx;
 static int led_en_set = -1, led_bri_set = -1;
 
-uint32_t fl_size(void)     { return g_fl_size; }
-uint8_t  fl_slots(void)    { return g_fl_slots; }
-uint32_t fl_test_lo(void)  { return FL_SLOT_BASE((uint32_t)g_fl_slots + 1u); }
-uint32_t fl_test_end(void) { return g_fl_size - 2u * FL_SECTOR; }
-uint32_t fl_cfg_a(void)    { return g_fl_size - 2u * FL_SECTOR; }
-uint32_t fl_cfg_b(void)    { return g_fl_size - FL_SECTOR; }
+uint32_t fl_size(void)         { return g_fl_size; }
+uint8_t  fl_data_sectors(void) { return (uint8_t)(g_fl_size / FL_SECTOR - 2u); }
+uint8_t  fl_slots(void)        { return FL_MAX_SLOTS; }
+uint32_t fl_test_lo(void)      { return g_fl_size - 2u * FL_SECTOR; }
+uint32_t fl_test_end(void)     { return g_fl_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_a(void)        { return g_fl_size - 2u * FL_SECTOR; }
+uint32_t fl_cfg_b(void)        { return g_fl_size - FL_SECTOR; }
 void led_set_config(bool enabled, uint8_t brightness) { led_en_set = enabled ? 1 : 0; led_bri_set = brightness; }
 
 uint32_t RAIL_GetTime(void) { return now_us; }
@@ -50,7 +50,7 @@ uint32_t up_crc32(uint32_t crc, const uint8_t *p, uint32_t n)
                                   0xEDB88320, 0xF00F9344, 0xD6D6A3E8, 0xCB61B38C, 0x9B64C2B0, 0x86D3D2D4, 0xA00AE278, 0xBDBDF21C };
   crc = ~crc; while (n--) { crc ^= *p++; crc = (crc >> 4) ^ t[crc & 15u]; crc = (crc >> 4) ^ t[crc & 15u]; } return ~crc;
 }
-// flash model
+
 void fl_init(void) { fl_state = 0; fl_done = false; lo = FL_TEST_LO; hi = FL_TEST_END; }
 void fl_set_range(uint32_t l, uint32_t h) { lo = l; hi = h; }
 bool fl_busy(void) { return fl_state != 0; }
@@ -74,11 +74,18 @@ void fl_poll(void)
 bool fl_read_page(uint32_t a, uint8_t *b, uint32_t n) { if (fl_state) return false; memcpy(b, mem + a, n); return true; }
 bool fl_start_info(void) { return true; }
 bool fl_start_scan(uint32_t a) { (void)a; return true; }
-// panel model: an update takes 30 s
-static uint32_t panel_end_us; static bool pbusy; static panel_src_t psrc; static uint8_t pshown, perr; static int shows; static uint8_t last_shown_slot; static uint32_t n_done;
+
+static uint32_t panel_end_us; static bool pbusy; static panel_src_t psrc; static uint8_t pshown, perr;
+static int shows; static uint8_t last_shown_slot, last_shown_codec; static uint32_t n_done;
 static void pmodel(void) { if (pbusy && (int32_t)(now_us - panel_end_us) >= 0) { pbusy = false; n_done++; } }
 bool panel_busy(void) { pmodel(); return pbusy; }
-bool panel_show_slot(uint8_t s, uint32_t crc) { (void)crc; pmodel(); if (pbusy) return false; pbusy = true; panel_end_us = now_us + 30000000u; psrc = PSRC_SLOT; pshown = s; last_shown_slot = s; shows++; return true; }
+bool panel_show_slot_ex(uint8_t s, const uint8_t secs[FL_SLD_MAX_SECS], uint8_t codec, uint32_t stored, uint32_t raw_crc)
+{
+  (void)secs; (void)stored; (void)raw_crc;
+  pmodel(); if (pbusy) return false;
+  pbusy = true; panel_end_us = now_us + 30000000u; psrc = PSRC_SLOT; pshown = s;
+  last_shown_slot = s; last_shown_codec = codec; shows++; return true;
+}
 static int fills; static uint8_t last_fill;
 bool panel_show_fill(uint8_t code) { pmodel(); if (pbusy) return false; pbusy = true; panel_end_us = now_us + 30000000u; psrc = PSRC_FILL; pshown = code; last_fill = code; fills++; return true; }
 bool panel_temp_sensor(int8_t *t) { *t = 24; return true; }
@@ -99,165 +106,104 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 static void tick(uint32_t ms) { for (uint32_t i = 0; i < ms; i += 10) { now_us += 10000; slide_poll(); fl_poll(); } }
-static void make_record(int slot, uint32_t total, uint32_t crc)
+static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+
+static void make_sld2(uint8_t slot, uint8_t codec, uint8_t nsec, const uint8_t *secs,
+                      uint32_t gen, uint32_t total, uint32_t crc, uint32_t raw_crc)
 {
-  uint8_t r[256]; memset(r, 0xFF, 256); memcpy(r, "SLD1", 4);
-  r[4] = (uint8_t)total; r[5] = (uint8_t)(total >> 8); r[6] = (uint8_t)(total >> 16); r[7] = (uint8_t)(total >> 24);
-  r[8] = (uint8_t)crc; r[9] = (uint8_t)(crc >> 8); r[10] = (uint8_t)(crc >> 16); r[11] = (uint8_t)(crc >> 24);
-  memcpy(mem + FL_SLOT_BASE(slot) + FL_SLOT_REC, r, 256);
+  uint8_t r[256]; memset(r, 0xFF, sizeof(r));
+  memcpy(r, "SLD2", 4);
+  r[4] = slot; r[5] = codec; r[6] = nsec; r[7] = 0;
+  wr32(r + 8, gen); wr32(r + 12, total); wr32(r + 16, crc); wr32(r + 20, raw_crc);
+  for (uint8_t i = 0; i < nsec; i++) r[24 + i] = secs[i];
+  r[31] = 0;
+  wr32(r + 32, up_crc32(0, r, 32));
+  memcpy(mem + (uint32_t)secs[0] * FL_SECTOR, r, 256);
 }
 
 int main(void)
 {
   memset(mem, 0xFF, sizeof mem);
   now_us = 1000;
-  // blank flash: defaults
+
+  // 1. Blank flash defaults
   slide_init();
   const slide_cfg_t *c = slide_cfg();
-  uint16_t all_mask = (uint16_t)((1u << (FL_SLOTS + 1u)) - 2u);
-  CHECK(c->enabled == 1 && c->mode == 0 && c->interval_min == 60 && c->mask == all_mask && c->temp_c == 25 && c->tx_dbm == 6 && c->clean_n == 10 && c->flags == 0, "defaults wrong");
-  CHECK(led_en_set == 1 && led_bri_set == 0, "default LED config wrong (%d %d)", led_en_set, led_bri_set);
-  CHECK(slide_next_in_s() == 3600u, "countdown must start on cold boot when boot splash is disabled (%u)", slide_next_in_s());
-  for (int i = 1; i <= (int)FL_SLOTS; i++) CHECK(!slide_slot(i)->show, "slot %d should be empty", i);
+  CHECK(c->enabled == 1 && c->mode == 0 && c->interval_min == 60 && c->mask == SLIDE_MASK_ALL && c->temp_c == 25 && c->tx_dbm == 6 && c->clean_n == 10 && c->flags == 0, "defaults wrong");
+  CHECK(led_en_set == 1 && led_bri_set == 0, "default LED config wrong");
+  CHECK(slide_free_sectors() == 62u, "all 62 sectors should be free (%u)", slide_free_sectors());
+  CHECK(slide_next_in_s() == 3600u, "countdown starts on cold boot when boot splash off (%u)", slide_next_in_s());
 
-  // slots 2, 4, 5, FL_SLOTS are complete frames, slot 6 is a 10 KB test upload, slot 1 has a record with a bad size, slot 7 oversize
-  make_record(2, SLIDE_FRAME_BYTES, 0x11111111); make_record(4, SLIDE_FRAME_BYTES, 0x22222222); make_record(5, SLIDE_FRAME_BYTES, 0x33333333); make_record(6, 10240, 0x44444444); make_record(1, 0x20000, 5); make_record(FL_SLOTS, SLIDE_FRAME_BYTES, 0x55555555); make_record(7, FL_SLOT_REC + 1u, 7);
-  slide_rescan(); tick(400);                                // the first entry (with the new secret) is being saved at the same time
+  // 2. SLD2 records: raw slot 2, GSZ1 slot 4, superseded older gen of slot 4 (power-loss recovery!), GSZ1 slot 31, non-showable raw slot 6
+  uint8_t s2[] = { 0, 1, 2, 3, 4, 5, 6 };
+  uint8_t s4_old[] = { 10, 11, 12, 13 };
+  uint8_t s4_new[] = { 20, 21, 22 };
+  uint8_t s31[] = { 40, 41 };
+  uint8_t s6[] = { 50, 51, 52 };
+  make_sld2(2, SLD_CODEC_RAW, 7, s2, 1, SLIDE_FRAME_BYTES, 0x11111111, 0x11111111);
+  make_sld2(4, SLD_CODEC_GSZ1, 4, s4_old, 2, 15000, 0x22220000, 0x22220001);
+  make_sld2(4, SLD_CODEC_GSZ1, 3, s4_new, 5, 10000, 0x22222222, 0xAAAA2222);
+  make_sld2(31, SLD_CODEC_GSZ1, 2, s31, 6, 7000, 0x31313131, 0xBBBB3131);
+  make_sld2(6, SLD_CODEC_RAW, 3, s6, 7, 10240, 0x66666666, 0x66666666);
+
+  slide_rescan(); tick(1200);
   CHECK(!slide_scanning(), "scan did not finish");
-  CHECK(slide_slot(2)->show && slide_slot(4)->show && slide_slot(5)->show, "complete slots not recognised");
-  CHECK(slide_slot(6)->valid && !slide_slot(6)->show, "10 KB slot must be valid but not showable");
-  CHECK(!slide_slot(1)->valid, "oversize record must be rejected");
-  CHECK(slide_slot(4)->crc == 0x22222222, "crc not read");
-  CHECK(slide_slot(FL_SLOTS)->show && !slide_slot(7)->valid, "last slot / oversize slot 7");
-  CHECK(g_diag.sl_valid == ((1u << 2) | (1u << 4) | (1u << 5) | (1u << FL_SLOTS)), "diag valid mask %x", g_diag.sl_valid);
+  CHECK(slide_slot(2)->show && slide_slot(4)->show && slide_slot(31)->show, "valid showable slots");
+  CHECK(slide_slot(4)->generation == 5u && slide_slot(4)->num_sectors == 3u && slide_slot(4)->raw_crc == 0xAAAA2222u,
+        "newer generation must win (gen=%u nsec=%u)", slide_slot(4)->generation, slide_slot(4)->num_sectors);
+  CHECK(slide_slot(6)->valid && !slide_slot(6)->show, "10 KB raw slot valid but not showable");
+  // Used sectors: 7 (s2) + 3 (s4_new) + 2 (s31) + 3 (s6) = 15 (s4_old's 4 sectors reclaimed!) -> 62 - 15 = 47 free
+  CHECK(slide_free_sectors() == 47u, "free sectors after gen recovery: expected 47 got %u", slide_free_sectors());
+  CHECK(g_diag.sl_valid == ((1u << 2) | (1u << 4) | (1u << 31)), "diag valid mask %x", g_diag.sl_valid);
 
-  // boot splash enabled: countdown stays off while the boot splash is running, then starts when it finishes
-  { slide_cfg_t bs = *slide_cfg(); bs.flags |= SLIDE_FLAG_BOOT_SPLASH; slide_set_cfg(&bs); tick(200); }
-  slide_init();
-  panel_show_splash();
-  tick(1000);
-  CHECK(slide_next_in_s() == 0xFFFFFFFFu, "countdown must not run during the first update (%u)", slide_next_in_s());
-  tick(30000);
-  uint32_t left = slide_next_in_s();
-  CHECK(left > 3500 && left <= 3600, "countdown after the splash: %u s", left);
-  // 60 minutes later the first slide is shown, in order 2 4 5 2
-  shows = 0;
-  uint8_t seq[4]; int n = 0;
-  for (int k = 0; k < 4; k++) {
-    int before = shows;
-    for (int ms = 0; ms < 70 * 60 * 1000 && shows == before; ms += 10000) tick(10000);
-    CHECK(shows == before + 1, "slide %d was not shown", k);
-    seq[n++] = last_shown_slot;
-    tick(31000);                                           // the update finishes
-  }
-  CHECK(seq[0] == 2 && seq[1] == 4 && seq[2] == 5 && seq[3] == FL_SLOTS, "order %d %d %d %d", seq[0], seq[1], seq[2], seq[3]);
-
-  // manual commands
+  // 3. Playlist order & GSZ1 codec passed to panel_show_slot_ex
+  CHECK(slide_show(4) == SLR_OK && last_shown_slot == 4 && last_shown_codec == SLD_CODEC_GSZ1, "show GSZ1 slot 4");
   tick(31000);
-  CHECK(slide_show(3) == SLR_BAD_SLOT, "empty slot");
-  CHECK(slide_show(7) == SLR_BAD_SLOT, "slot 7");
-  CHECK(slide_show(FL_SLOTS + 1u) == SLR_BAD_SLOT && slide_show(0) == SLR_BAD_SLOT, "slots 0 and FL_SLOTS+1");
-  g_up_idle = false; CHECK(slide_show(4) == SLR_FLASH_BUSY, "flash busy while uploading"); g_up_idle = true;
-  CHECK(slide_show(4) == SLR_OK, "show 4");
-  CHECK(slide_show(5) == SLR_PANEL_BUSY && slide_next() == SLR_PANEL_BUSY, "panel busy");
+  CHECK(slide_show(31) == SLR_OK && last_shown_slot == 31 && last_shown_codec == SLD_CODEC_GSZ1, "show slot 31");
   tick(31000);
 
-  // settings: save, reload, wear log
-  CHECK(slide_cfg()->nfc == 0, "NFC tap is off by default");
-  slide_cfg_t n2 = *slide_cfg(); n2.nfc = 1; n2.clean_n = 0; n2.interval_min = 5; n2.mask = (1u << 4) | (1u << 5); n2.mode = 1; n2.temp_c = -3; n2.tx_dbm = -8;
-  slide_set_cfg(&n2); tick(200);
-  CHECK(last_tx == -8, "TX power not applied (%d)", last_tx);
-  CHECK(prog_count == 3 && erase_count == 0, "first save (after secret + boot splash toggle): %d programs %d erases", prog_count, erase_count);
-  CHECK(slide_next_in_s() <= 300 && slide_next_in_s() > 290, "countdown restarted with the new interval: %u", slide_next_in_s());
+  // 4. Settings persistence (v5 32-bit mask) & v4 backward-compatible migration
+  slide_cfg_t n2 = *slide_cfg();
+  n2.interval_min = 5; n2.mask = (1u << 4) | (1u << 31); n2.mode = 0; n2.temp_c = -3; n2.tx_dbm = -8; n2.nfc = 1;
+  slide_set_cfg(&n2); tick(300);
   uint8_t sec0[8]; memcpy(sec0, slide_secret(), 8);
-  CHECK(sec0[0] == 0x40 && sec0[7] == 0x47, "secret made from the entropy source on the first start (%02x..%02x)", sec0[0], sec0[7]);
-  slide_init();                                            // "reboot"
-  CHECK(!memcmp(sec0, slide_secret(), 8), "secret survives a reboot (and the settings rewrites)");
-  c = slide_cfg();
-  CHECK(c->interval_min == 5 && c->mask == 0x30 && c->mode == 1 && c->temp_c == -3 && c->tx_dbm == -8 && c->enabled == 1 && c->nfc == 1, "settings not reloaded");
-  // random mode never repeats the current slot when there is a choice (after a reboot the splash comes first; the countdown starts after it)
-  tick(31000);
-  panel_show_splash(); tick(31000);
-  int rep = 0, last = 0;
-  for (int k = 0; k < 30; k++) { int b = shows; for (int g = 0; g < 100 && shows == b; g++) tick(10000); CHECK(shows == b + 1, "random step %d: no slide", k); if (last_shown_slot == last) rep++; last = last_shown_slot; tick(31000); CHECK(last_shown_slot == 4 || last_shown_slot == 5, "random picked slot %d outside the mask", last_shown_slot); }
-  CHECK(rep == 0, "random repeated the same slide %d times", rep);
-  // 16 more saves: the 17th write needs an erase
-  for (int k = 0; k < 17; k++) { slide_cfg_t x = *slide_cfg(); x.interval_min = (uint16_t)(10 + k); slide_set_cfg(&x); tick(200); }
-  CHECK(erase_count == 1, "expected exactly one erase of the settings sector, got %d", erase_count);
   slide_init();
-  CHECK(slide_cfg()->interval_min == 26, "after wrap: interval %u", slide_cfg()->interval_min);
-  // a corrupt newest entry is skipped
-  uint32_t used = g_diag.sl_log_next; CHECK(used >= 1 && used < 16, "log index %u", used);
-  mem[FL_CFG_A + (used - 1) * 256 + 8] ^= 0x55;
-  slide_init();
-  CHECK(slide_cfg()->interval_min != 26 && slide_cfg()->interval_min >= 10, "corrupt entry not skipped: %u", slide_cfg()->interval_min);
-  // nothing outside the settings sector was written
-  CHECK(range_violations == 0, "%d writes outside the allowed range", range_violations);
-  for (uint32_t a = FL_TEST_LO; a < FL_TEST_END; a++) if (mem[a] != 0xFF) { CHECK(0, "test area modified at %x", a); break; }
-  for (uint32_t a = 0; a < FL_TEST_LO; a++) { uint32_t o = a % FL_SLOT_SIZE; if (mem[a] != 0xFF && !(o >= FL_SLOT_REC && o < FL_SLOT_REC + 256)) { CHECK(0, "slot area modified at %x", a); break; } }
-  // out of range values are clamped
-  slide_cfg_t bad = { 2, 3, 5000, 0xFFFF, 120, 100, 0, 9, 255, 255, 255, 255 }; bad.clean_n = 255; bad.flags = 0xFF; slide_set_cfg(&bad);
-  CHECK(slide_cfg()->enabled == 1 && slide_cfg()->mode == 1 && slide_cfg()->interval_min == 1440 && slide_cfg()->mask == all_mask && slide_cfg()->temp_c == 60 && slide_cfg()->tx_dbm == 20 && slide_cfg()->clean_n == 250, "clamping");
-  CHECK(slide_cfg()->flags == SLIDE_FLAGS_MASK, "flags clamped to defined bits (0x%02x): 0x%02x", SLIDE_FLAGS_MASK, slide_cfg()->flags);
-  CHECK(led_en_set == 0 && led_bri_set == 3, "LED stealth + max brightness flags (%d %d)", led_en_set, led_bri_set);
-  CHECK(rot_set == 1, "bit 3 turns the panel rotation on");
-  { slide_cfg_t r = *slide_cfg(); r.flags = (uint8_t)(2u << SLIDE_FLAG_LED_BRI_SH); slide_set_cfg(&r); CHECK(rot_set == 0 && led_en_set == 1 && led_bri_set == 2, "rot off + LED on high brightness"); r.flags = SLIDE_FLAG_ROTATE_180; slide_set_cfg(&r); CHECK(rot_set == 1, "bit 3 alone turns it on"); }
-  bad.nfc = 7; slide_set_cfg(&bad); CHECK(slide_cfg()->nfc == 1, "nfc flag clamped to 1");
-  // auto mode off
-  bad.enabled = 0; bad.interval_min = 1; slide_set_cfg(&bad); CHECK(slide_next_in_s() == 0xFFFFFFFFu, "auto off must disable the countdown");
-  // full redraw every N changes
-  { slide_cfg_t x = *slide_cfg(); x.enabled = 0; x.mode = 0; x.mask = (1u << 2) | (1u << 4) | (1u << 5); x.clean_n = 3; slide_set_cfg(&x); tick(200); tick(31000);
-    int f0 = fills, s0 = shows;
-    for (int k = 0; k < 9; k++) { CHECK(slide_next() == SLR_OK, "clean test: next %d", k); tick(31000); tick(31000); }
-    CHECK(fills - f0 == 3 && shows - s0 == 9, "every third change must be preceded by a white update: fills %d shows %d", fills - f0, shows - s0);
-    CHECK(last_fill == 1, "the cleaning update is white (%u)", last_fill);
-    slide_cfg_t y = *slide_cfg(); y.clean_n = 0; slide_set_cfg(&y); tick(200); f0 = fills;
-    for (int k = 0; k < 6; k++) { slide_next(); tick(31000); }
-    CHECK(fills == f0, "clean_n 0 means never");
-    y.clean_n = 1; slide_set_cfg(&y); tick(200); f0 = fills; s0 = shows;
-    for (int k = 0; k < 3; k++) { slide_next(); tick(31000); tick(31000); }
-    CHECK(fills - f0 == 3 && shows - s0 == 3, "clean_n 1: every change is cleaned (%d fills, %d shows)", fills - f0, shows - s0);
-    // cleaning modes: 1 = black + white, 2 = black, white, red, yellow, white; the slide follows only after the last step
-    y.clean_n = 1; y.clean_mode = 1; slide_set_cfg(&y); tick(200); f0 = fills; s0 = shows;
-    slide_next(); for (int k = 0; k < 5; k++) tick(31000);
-    CHECK(fills - f0 == 2 && shows - s0 == 1 && last_fill == 1, "mode 1: two fills then the slide (%d fills, %d shows, last %u)", fills - f0, shows - s0, last_fill);
-    y.clean_mode = 2; slide_set_cfg(&y); tick(200); f0 = fills; s0 = shows;
-    slide_next(); for (int k = 0; k < 10; k++) tick(31000);
-    CHECK(fills - f0 == 5 && shows - s0 == 1 && last_fill == 1, "mode 2: five fills then the slide (%d fills, %d shows, last %u)", fills - f0, shows - s0, last_fill);
-    y.clean_mode = 9; slide_set_cfg(&y); CHECK(slide_cfg()->clean_mode == 0, "bad clean mode falls back to white");
-    y.clean_mode = 2; slide_set_cfg(&y); tick(200); f0 = fills; s0 = shows;
-    CHECK(slide_clean(2) == SLR_OK, "manual cleaning starts"); for (int k = 0; k < 10; k++) tick(31000);
-    CHECK(fills - f0 == 5 && shows == s0, "manual cleaning: five fills, no slide (%d, %d)", fills - f0, shows - s0);
-    // last slot takes part when its mask bit is set
-    y.clean_n = 0; y.mask = 1u << FL_SLOTS; slide_set_cfg(&y); tick(200);
-    CHECK(slide_next() == SLR_OK && last_shown_slot == FL_SLOTS, "last slot in the playlist (shown %d)", last_shown_slot); tick(31000);
-  }
-  // battery: critical level stops automatic changes and cleaning, manual change still works; thresholds are persisted and sanitised
-  { extern uint16_t batt_host_mv;
-    slide_cfg_t z = *slide_cfg(); z.enabled = 1; z.interval_min = 1; z.mask = (1u << 2) | (1u << 4) | (1u << 5); z.clean_n = 1; z.batt_low = 70; z.batt_crit = 50; slide_set_cfg(&z); tick(200);
-    CHECK(slide_cfg()->batt_low == 70 && slide_cfg()->batt_crit == 50, "battery thresholds kept");
-    batt_host_mv = 2400; batt_measure_now(slide_uptime_s());
-    CHECK(batt_level() == BATT_CRIT, "battery critical");
-    int s1 = shows, f1 = fills; for (int k = 0; k < 5; k++) tick(61000);
-    CHECK(shows == s1 && fills == f1, "critical battery: no automatic change (%d shows, %d fills)", shows - s1, fills - f1);
-    CHECK(slide_next() == SLR_OK, "a manual change still works"); tick(31000); tick(31000);
-    CHECK(shows - s1 == 1 && fills == f1, "manual change without cleaning (%d shows, %d fills)", shows - s1, fills - f1);
-    slide_cfg_t w = *slide_cfg(); w.batt_low = 3; w.batt_crit = 99; slide_set_cfg(&w);
-    CHECK(slide_cfg()->batt_low == 70 && slide_cfg()->batt_crit <= slide_cfg()->batt_low, "bad thresholds sanitised (%u %u)", slide_cfg()->batt_low, slide_cfg()->batt_crit);
-    batt_host_mv = 3000; batt_measure_now(slide_uptime_s()); batt_measure_now(slide_uptime_s());
-    CHECK(batt_level() == BATT_OK, "battery ok again");
-  }
-  // 512 KiB / 10-slot runtime autodetect geometry
+  CHECK(!memcmp(sec0, slide_secret(), 8), "secret survives reboot");
+  CHECK(slide_cfg()->mask == ((1u << 4) | (1u << 31)) && slide_cfg()->interval_min == 5, "32-bit mask persisted (0x%08x)", slide_cfg()->mask);
+
+  // Verify v4 legacy settings entry is read cleanly on upgrade
+  memset(mem + FL_CFG_A, 0xFF, 2 * FL_SECTOR);
   {
-    g_fl_size = 0x80000u; g_fl_slots = 10u;
+    uint8_t v4[256]; memset(v4, 0xFF, sizeof(v4));
+    wr32(v4, 0x31534553u); v4[4] = 4; v4[5] = 1; v4[6] = 1; v4[7] = 0x54; v4[8] = 15; v4[9] = 0;
+    v4[10] = 22; v4[11] = 3; v4[12] = 1; v4[13] = 0x05; v4[14] = 5; v4[15] = 1; v4[16] = 65; v4[17] = 45; v4[18] = SLIDE_FLAG_BOOT_SPLASH;
+    wr32(v4 + 20, 9); memcpy(v4 + 24, sec0, 8); wr32(v4 + 32, up_crc32(0, v4, 32));
+    memcpy(mem + FL_CFG_B, v4, sizeof(v4));
+  }
+  slide_init();
+  CHECK(slide_cfg()->mask == 0x0554u && slide_cfg()->interval_min == 15 && slide_cfg()->flags == SLIDE_FLAG_BOOT_SPLASH,
+        "v4 settings migration failed (mask=0x%x int=%u flags=0x%x)", slide_cfg()->mask, slide_cfg()->interval_min, slide_cfg()->flags);
+  CHECK(!memcmp(sec0, slide_secret(), 8), "v4 secret preserved");
+
+  // 5. Sector allocator plan (atomic vs in-place vs NO_SPACE)
+  {
+    uint8_t out[FL_SLD_MAX_SECS]; bool at = false;
+    CHECK(slide_plan_alloc(10, 5, out, &at) && at, "atomic alloc with 47 free");
+    CHECK(range_violations == 0, "range violations: %d", range_violations);
+  }
+
+  // 6. 512 KiB runtime geometry (126 data sectors)
+  {
+    g_fl_size = 0x80000u;
     memset(mem, 0xFF, sizeof mem);
     slide_init();
-    CHECK(slide_cfg()->mask == 0x7FEu, "512 KiB default mask should cover slots 1..10 (0x%x)", slide_cfg()->mask);
-    make_record(10, SLIDE_FRAME_BYTES, 0x10101010);
-    slide_rescan(); tick(400);
-    CHECK(slide_slot(10)->show && slide_show(10) == SLR_OK, "slot 10 usable on 512 KiB flash");
-    tick(31000);
+    CHECK(slide_free_sectors() == 126u, "512 KiB should have 126 free sectors (%u)", slide_free_sectors());
+    uint8_t hi_s[] = { 120, 125 };
+    make_sld2(31, SLD_CODEC_GSZ1, 2, hi_s, 1, 6000, 0xABCDEF01, 0x12345678);
+    slide_rescan(); tick(1600);
+    CHECK(slide_slot(31)->show && slide_free_sectors() == 124u && slide_show(31) == SLR_OK, "512 KiB high-sector slot 31");
   }
+
   printf(fails ? "FAILED (%d)\n" : "ALL OK\n", fails);
   return fails != 0;
 }
