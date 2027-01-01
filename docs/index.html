@@ -84,6 +84,16 @@
   .textbox { padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--box); margin:6px 0; }
   .textbox[hidden] { display:none; }
   .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:10px; margin-top:8px; }
+  .qdrop { border:2px dashed var(--line); border-radius:10px; padding:12px; margin-top:8px; background:var(--box); text-align:center; color:var(--mut); font-size:13.5px; cursor:pointer; transition:border-color .15s; }
+  .qdrop:hover, .qdrop.drop { border-color:var(--acc); color:var(--fg); }
+  .qlist { display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:10px; margin-top:10px; }
+  .qitem { border:1px solid var(--line); border-radius:10px; padding:8px; background:var(--card); display:flex; flex-direction:column; gap:6px; }
+  .qitem.run { border-color:var(--acc); box-shadow:0 0 0 2px color-mix(in srgb, var(--acc) 30%, transparent); }
+  .qitem.done { border-color:var(--ok); }
+  .qitem.err { border-color:var(--bad); }
+  .qitem img { width:100%; aspect-ratio:480/232; border-radius:6px; background:#000; image-rendering:pixelated; display:block; }
+  .qitem .qhd { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:13px; }
+  .qitem .qname { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   .tile { border:1px solid var(--line); border-radius:10px; padding:9px; background:var(--card); display:flex; flex-direction:column; gap:6px; position:relative; }
   .tile.cur { border-color:var(--acc); box-shadow:0 0 0 2px color-mix(in srgb, var(--acc) 30%, transparent); }
   .tile.sel { outline:2px solid var(--acc); }
@@ -177,6 +187,7 @@
     <div class="row" style="margin-top:6px">
       <button id="bSlots" disabled>Обновить</button>
       <button id="bNext" disabled>Следующий сейчас</button>
+      <button id="bBatchOpen">Пакетная загрузка</button>
       <button id="bSelMode">Выбрать слайды</button>
       <button id="bEraseAll" class="d" disabled>Стереть все</button>
     </div>
@@ -240,6 +251,7 @@
           </div>
           <div class="row">
             <button class="p" id="bUpload" disabled>Загрузить кадр в метку</button>
+            <button id="bAddQueue" disabled>Добавить в очередь</button>
             <button id="bUpStop" disabled>Остановить</button>
             <span class="n" id="upHint" style="margin:0"></span>
           </div>
@@ -267,6 +279,34 @@
       </div>
     </div>
   </section>
+
+  <details class="sec" id="batchDet">
+    <summary><span id="batchSum">Пакетная загрузка (очередь)</span></summary>
+    <div style="margin-top:8px">
+      <div class="row">
+        <button class="p" id="bBatchPick">Выбрать картинки…</button>
+        <input type="file" id="batchFiles" accept="image/*" multiple hidden>
+        <button id="bBatchReconv" disabled title="Пересчитать элементы очереди с текущими настройками цвета и дизеринга">Пересчитать</button>
+        <button id="bBatchAutoSlot" disabled>Назначить свободные слоты</button>
+        <button id="bBatchClearDone" disabled>Убрать готовые</button>
+        <button id="bBatchClear" class="d" disabled>Очистить очередь</button>
+      </div>
+      <div class="qdrop" id="batchDrop">Перетащите сюда несколько картинок или нажмите «Выбрать картинки…» — они сконвертируются с текущими настройками редактора (режим, палитра, дизеринг). Можно также добавлять настроенные кадры из редактора кнопкой «Добавить в очередь».</div>
+      <div class="qlist" id="batchList"></div>
+      <div class="upbar" style="margin-top:10px">
+        <div class="row">
+          <label class="chk-inline"><input type="checkbox" id="batchInclList" checked><span>включить все в слайд-шоу</span></label>
+          <label class="chk-inline"><input type="checkbox" id="batchShowLast" checked><span>показать последний слайд после загрузки</span></label>
+        </div>
+        <div class="row">
+          <button class="p" id="bBatchUpload" disabled>Загрузить очередь в метку</button>
+          <button id="bBatchStop" disabled>Остановить</button>
+          <span class="n" id="batchHint" style="margin:0"></span>
+        </div>
+        <div id="batchRes" class="n" style="margin-bottom:0"></div>
+      </div>
+    </div>
+  </details>
 
   <details class="sec" id="cfgDet">
     <summary>Слайд-шоу и настройки</summary>
@@ -476,7 +516,17 @@ const EN_JS = new Map([
   ['ошибка разбора ','parse error '], ['Ошибка связи: ','Link error: '], ['библиотека: IndexedDB недоступна','library: IndexedDB unavailable'],
   ['библиотека: ошибка записи: ','library: write error: '], ['Интервал, минут','Interval, minutes'], ['Полная перерисовка, смен','Full redraw, changes'], ['Режим перерисовки','Redraw mode'], ['Порог предупреждения, В','Warning threshold, V'], ['Критический порог, В','Critical threshold, V'],
   ['офлайн-режим готов (service worker)','offline ready (service worker)'], ['Приложение установлено','App installed'], ['Вышла новая версия страницы: обновите вкладку','New version available: reload the tab'],
-  ['слот','slot'], ['файл не выбран','no file selected'], ['проверка CRC: не совпал','CRC mismatch'], ['ошибка чтения слота','slot verify error']
+  ['слот','slot'], ['файл не выбран','no file selected'], ['проверка CRC: не совпал','CRC mismatch'], ['ошибка чтения слота','slot verify error'], ['ошибка проверки','verify error'],
+  ['Пакетная загрузка (очередь)','Batch upload queue'], ['Добавить в очередь','Add to queue'], ['Обновить в очереди','Update in queue'],
+  ['Загрузить очередь в метку','Upload queue to tag'], ['Загрузить очередь (','Upload queue ('],
+  ['Очередь ','Batch '], ['в очереди','queued'], ['загружается…','uploading…'], ['повтор слота','dup slot'],
+  ['Редактировать','Edit'], ['Убрать','Remove'], ['Конвертация ','Converting '],
+  ['Добавлено в очередь: ','Added to queue: '], ['Кадр добавлен в очередь (слот ','Added to queue (slot '], ['Элемент очереди обновлён','Queue item updated'],
+  ['Очередь пересчитана (','Queue reconverted ('], ['Назначены свободные слоты','Free slots assigned'],
+  ['Пакетная загрузка: готово ','Batch upload: done '], [' из ',' of '], [', ошибок ',', failed '],
+  ['Пакетная загрузка остановлена: загружено ','Batch upload stopped: uploaded '],
+  ['Добавьте картинки в очередь','Add images to the queue'], ['Все элементы уже загружены','All queued items are already uploaded'],
+  ['Не выбрано ни одной картинки','No image files selected']
 ]);
 
 const EN_HTML = new Map([
@@ -498,7 +548,7 @@ const EN_HTML = new Map([
   ["4. Покажите слайд на экране","4. Show a slide on the display"],
   ["5. Настройте интервал и включите слайд-шоу","5. Set interval and enable slideshow"],
   ["Скрыть подсказку","Hide guide"],
-  ["Слоты и слайды","Slots & slides"], ["Обновить","Refresh"], ["Следующий сейчас","Next now"], ["Выбрать слайды","Select slides"], ["Стереть все","Erase all"],
+  ["Слоты и слайды","Slots & slides"], ["Обновить","Refresh"], ["Следующий сейчас","Next now"], ["Пакетная загрузка","Batch upload"], ["Выбрать слайды","Select slides"], ["Стереть все","Erase all"],
   ["Выбрать все","Select all"], ["Снять","Clear"], ["Удалить выбранные","Forget selected"],
   ["Слоты во внешней flash метки без сжатия. Миниатюры запоминаются в браузере (IndexedDB).","Uncompressed slots in external flash. Thumbnails are cached in IndexedDB."],
   ["Свободные слоты","Free slots"], ["Редактор кадра","Frame editor"], ["Скрыть","Hide"],
@@ -514,7 +564,13 @@ const EN_HTML = new Map([
   ["Перетащите картинку. Двумя пальцами или колёсиком масштаб, двойной тап сбрасывает вид.","Drop an image. Pinch or scroll to zoom, double tap to reset view."],
   ["Скачать PNG","Download PNG"], ["Скачать кадр (.bin)","Download frame (.bin)"],
   ["Слот","Slot"], ["показать после загрузки","show after upload"], ["включить в слайд-шоу","include in slideshow"],
-  ["Загрузить кадр в метку","Upload frame to tag"], ["Остановить","Stop"],
+  ["Загрузить кадр в метку","Upload frame to tag"], ["Добавить в очередь","Add to queue"], ["Остановить","Stop"],
+  ["Пакетная загрузка (очередь)","Batch upload queue"], ["Выбрать картинки…","Choose images…"],
+  ["Пересчитать","Reconvert"], ["Пересчитать элементы очереди с текущими настройками цвета и дизеринга","Reconvert queued items using current color & dithering settings"],
+  ["Назначить свободные слоты","Assign free slots"], ["Убрать готовые","Clear done"], ["Очистить очередь","Clear queue"],
+  ["Перетащите сюда несколько картинок или нажмите «Выбрать картинки…» — они сконвертируются с текущими настройками редактора (режим, палитра, дизеринг). Можно также добавлять настроенные кадры из редактора кнопкой «Добавить в очередь».","Drop multiple images here or click Choose images… — they will be converted with the current editor settings (mode, palette, dithering). You can also queue custom-cropped frames from the editor via Add to queue."],
+  ["включить все в слайд-шоу","include all in slideshow"], ["показать последний слайд после загрузки","show last slide after upload"],
+  ["Загрузить очередь в метку","Upload queue to tag"],
   ["Режим","Mode"], ["Сбросить","Reset"], ["Кадрирование","Framing"], ["Зеркало ↔","Mirror ↔"], ["Зеркало ↕","Mirror ↕"], ["Сбросить вид","Reset view"],
   ["Тонкая настройка (цвет, палитра, дизеринг, шлейф)","Fine tuning (tone, palette, dithering, flex)"],
   ["Тон и цвет","Tone & color"], ["Палитра панели","Panel palette"], ["Дизеринг","Dithering"], ["Просмотр и шлейф","View & flex"],
@@ -757,6 +813,7 @@ function openConv(slot) {
 $('bConvClose').onclick = () => { $('convCard').hidden = true; };
 
 function setSource(img, name, asExact) {
+  editBatchId = 0;
   src = img; srcName = name || TT('картинка'); exactOnce = !!asExact;
   P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false;
   ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×';
@@ -1113,7 +1170,12 @@ $('bOrientTest').onclick = $('bCfgOrientTest').onclick = async () => {
   const wrap = $('pvwrap');
   ['dragenter', 'dragover'].forEach(n => wrap.addEventListener(n, e => { e.preventDefault(); wrap.classList.add('drop'); }));
   ['dragleave', 'drop'].forEach(n => wrap.addEventListener(n, e => { e.preventDefault(); wrap.classList.remove('drop'); }));
-  wrap.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+  wrap.addEventListener('drop', e => {
+    const fl = e.dataTransfer && e.dataTransfer.files;
+    if (!fl || !fl.length) return;
+    if (fl.length > 1) addFilesToBatch(fl);
+    else loadFile(fl[0]);
+  });
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => x.type.startsWith('image/')); if (f) loadFile(f); });
 })();
 $('bOpen').onclick = () => $('file').click();
@@ -1294,7 +1356,7 @@ function handle(a) {
       if (a[1] === 1 && a.length > 14 && a[14] === 1) { dangerUntil = 0; renderDanger(); }
       if (a[1] === 2 && a.length >= 18 && a[15] >= 1 && a[15] <= MAX_SLOTS) {
         tag.flKb = u16(a, 16);
-        if (SLOTS !== a[15]) { SLOTS = a[15]; fillSlotSelect(); renderTiles(); }
+        if (SLOTS !== a[15]) { SLOTS = a[15]; fillSlotSelect(); batchQueue.forEach(it => { if (it.slot > SLOTS) it.slot = SLOTS; }); renderTiles(); renderBatch(); }
         renderSlotsNote(); renderHwLine();
       }
       renderHw();
@@ -1384,6 +1446,7 @@ async function reconnect() {
 function onDisc() {
   clearGatt();
   log(TT('соединение закрыто'));
+  if (batchRunning) { stopFlag = true; batchStop = true; progOff('batch'); }
   clearNfcTimer(); nfcPending = false; NFC.bkBusy = false; NFC.op = null;
   dangerUntil = 0; eraseArmUntil = 0; rebootArmUntil = 0;
   progOff('pn');
@@ -1405,14 +1468,14 @@ function setConn(on) {
   document.querySelectorAll('.fill').forEach(b => b.disabled = !on);
   for (const id of ['cEn', 'cMode', 'cInt', 'cIntCustom', 'cTemp', 'cTx', 'cClean', 'cCleanMode', 'cRot', 'cTAuto', 'cDeep', 'cBootSplash', 'cLedOn', 'cLedBri', 'cNfc', 'cBattLow', 'cBattCrit']) $(id).disabled = !on;
   if (on) { fillCfg(); renderBatt(); }
-  updateUpButtons(); updateOtaButtons(); nfcButtons();
+  updateUpButtons(); updateOtaButtons(); updateBatchButtons(); nfcButtons();
   renderTiles(); renderHeadPills(); renderDanger(); renderWarn(); renderHint(); renderWiz();
 }
 $('bConn').onclick = connect;
 $('bReconn').onclick = reconnect;
 $('bDisc').onclick = () => { if (connected()) dev.gatt.disconnect(); };
-setInterval(() => { if (connected() && !busy && document.visibilityState === 'visible') cmd([0x30]); }, 5000);
-setInterval(() => { if (connected() && !busy && document.visibilityState === 'visible') cmd([0x35]); }, 60000);
+setInterval(() => { if (connected() && !busy && !batchRunning && document.visibilityState === 'visible') cmd([0x30]); }, 5000);
+setInterval(() => { if (connected() && !busy && !batchRunning && document.visibilityState === 'visible') cmd([0x35]); }, 60000);
 setInterval(() => { if (tag.st) { renderSlideInfo(); renderTagCountdown(); } if (dangerUntil > 0 || connected()) renderDanger(); }, 1000);
 
 const fmtT = s => s === 0xFFFFFFFF ? '—' : (s >= 3600 ? Math.floor(s / 3600) + TT(' ч ') : '') + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
@@ -1988,18 +2051,291 @@ function progPct(owner, label, p, done, total) {
 }
 
 let upRunning = false, otaBuf = null, otaName = '', otaValid = false, otaRunning = false;
+let batchQueue = [], batchNextId = 1, batchRunning = false, batchStop = false, batchConverting = false, editBatchId = 0;
+
 function updateUpButtons() {
-  $('bUpload').disabled = !(connected() && !!src && !!lastFrame && !busy);
+  const can = !!src && !!lastFrame;
+  $('bUpload').disabled = !(connected() && can && !busy && !batchRunning);
+  $('bAddQueue').disabled = !(can && !batchRunning && !batchConverting);
+  $('bAddQueue').textContent = editBatchId && batchQueue.some(x => x.id === editBatchId) ? TT('Обновить в очереди') : TT('Добавить в очередь');
   $('upHint').textContent = connected() ? '' : TT('Подключитесь к метке для загрузки');
 }
-function updateOtaButtons() { $('bOtaStart').disabled = !(connected() && otaValid && !busy); }
-$('bUpStop').onclick = $('bOtaStop').onclick = () => { stopFlag = true; };
+function updateOtaButtons() { $('bOtaStart').disabled = !(connected() && otaValid && !busy && !batchRunning); }
+$('bUpStop').onclick = $('bOtaStop').onclick = $('bBatchStop').onclick = () => { stopFlag = true; batchStop = true; };
+
+function pickNextBatchSlot(extraUsed) {
+  const used = new Set(extraUsed || []);
+  for (const it of batchQueue) if (it.status !== 'done') used.add(it.slot);
+  for (let s = 1; s <= SLOTS; s++) if (!used.has(s) && !(tag.slots[s] && tag.slots[s].valid)) return s;
+  for (let s = 1; s <= SLOTS; s++) if (!used.has(s)) return s;
+  const last = batchQueue.length ? batchQueue[batchQueue.length - 1].slot : 0;
+  return (last % SLOTS) + 1;
+}
+
+function renderBitmapToFrame(bmp, crop, asExact) {
+  const keepSrc = src, keepExact = exactOnce;
+  const keepCrop = { zoom: P.zoom, panX: P.panX, panY: P.panY, rot: P.rot, flipH: P.flipH, flipV: P.flipV };
+  try {
+    src = bmp; exactOnce = !!asExact;
+    if (crop) Object.assign(P, crop);
+    else { P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false; }
+    renderBase();
+    const adj = tone(bctx.getImageData(0, 0, W, H).data);
+    const idx = quantize(adj, false);
+    const frame = buildFrame(idx, P.orient);
+    const pal = curPalette().map(c => c.slice());
+    const thumb = idxToCanvas(idx, P.simPanel ? PALETTES.panel.c : pal, 240, 116).toDataURL('image/png');
+    return { frame, thumb, pal, orient: P.orient };
+  } finally {
+    src = keepSrc; exactOnce = keepExact; Object.assign(P, keepCrop);
+  }
+}
+
+function updateBatchButtons() {
+  const pending = batchQueue.filter(it => it.status !== 'done');
+  const doneCnt = batchQueue.length - pending.length;
+  const hasReconv = batchQueue.some(it => it.status !== 'done' && !!it.bmp);
+  $('batchSum').textContent = TT('Пакетная загрузка (очередь)') + (batchQueue.length ? ' (' + pending.length + '/' + batchQueue.length + ')' : '');
+  $('bBatchPick').disabled = batchRunning || batchConverting;
+  $('bBatchReconv').disabled = !hasReconv || batchRunning || batchConverting;
+  $('bBatchAutoSlot').disabled = !pending.length || batchRunning || batchConverting;
+  $('bBatchClearDone').disabled = !doneCnt || batchRunning || batchConverting;
+  $('bBatchClear').disabled = !batchQueue.length || batchRunning || batchConverting;
+  $('bBatchUpload').disabled = !(connected() && pending.length > 0 && !busy && !upRunning && !otaRunning && !batchRunning && !batchConverting);
+  $('bBatchUpload').textContent = pending.length ? (TT('Загрузить очередь (') + pending.length + ')') : TT('Загрузить очередь в метку');
+  $('bBatchStop').disabled = !batchRunning;
+  $('batchHint').textContent = !batchQueue.length ? TT('Добавьте картинки в очередь') : (!pending.length ? TT('Все элементы уже загружены') : (connected() ? '' : TT('Подключитесь к метке для загрузки')));
+}
+
+function renderBatch() {
+  const list = $('batchList'); list.textContent = '';
+  const slotCounts = new Map();
+  for (const it of batchQueue) if (it.status !== 'done') slotCounts.set(it.slot, (slotCounts.get(it.slot) || 0) + 1);
+  for (const it of batchQueue) {
+    const card = document.createElement('div');
+    card.className = 'qitem' + (it.status === 'uploading' ? ' run' : it.status === 'done' ? ' done' : it.status === 'error' ? ' err' : '');
+    const hd = document.createElement('div'); hd.className = 'qhd';
+    const nm = document.createElement('span'); nm.className = 'qname'; nm.textContent = it.name; nm.title = it.name;
+    const bdg = document.createElement('span');
+    if (it.status === 'done') { bdg.className = 'badge ok'; bdg.textContent = TT('готово'); }
+    else if (it.status === 'uploading') { bdg.className = 'badge warn'; bdg.textContent = TT('загружается…'); }
+    else if (it.status === 'error') { bdg.className = 'badge bad'; bdg.textContent = TT('ошибка'); }
+    else if ((slotCounts.get(it.slot) || 0) > 1) { bdg.className = 'badge warn'; bdg.textContent = TT('повтор слота'); }
+    else { bdg.className = 'badge'; bdg.textContent = TT('в очереди'); }
+    hd.append(nm, bdg); card.appendChild(hd);
+    const im = document.createElement('img'); im.src = it.thumb; im.alt = it.name; card.appendChild(im);
+    if (it.err) {
+      const er = document.createElement('div'); er.className = 'n bad'; er.style.margin = '0'; er.textContent = it.err; card.appendChild(er);
+    }
+    const row = document.createElement('div'); row.className = 'row'; row.style.margin = '0';
+    const sel = document.createElement('select'); sel.disabled = batchRunning || it.status === 'uploading';
+    for (let s = 1; s <= SLOTS; s++) sel.add(new Option(TT('Слот ') + s, s));
+    sel.value = String(clamp(it.slot, 1, SLOTS));
+    sel.onchange = () => { it.slot = +sel.value; if (it.status === 'done' || it.status === 'error') { it.status = 'queued'; it.err = ''; } renderBatch(); };
+    row.appendChild(sel);
+    if (it.bmp) {
+      const be = document.createElement('button'); be.className = 'sm'; be.textContent = TT('Редактировать'); be.disabled = batchRunning || batchConverting;
+      be.onclick = () => {
+        openConv(it.slot);
+        src = it.bmp; srcName = it.name; exactOnce = !!it.asExact;
+        if (it.crop) Object.assign(P, it.crop);
+        else { P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false; }
+        editBatchId = it.id;
+        ctlEls.zoom.el.value = P.zoom; ctlEls.zoom.out.textContent = P.zoom.toFixed(2) + '×';
+        $('srcName').textContent = srcName + ' · ' + (src.width || src.naturalWidth) + '×' + (src.height || src.naturalHeight);
+        $('pvhint').style.display = 'none'; $('pvwrap').classList.add('has-src');
+        schedule(); updateUpButtons();
+        $('convCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      row.appendChild(be);
+    }
+    const bd = document.createElement('button'); bd.className = 'sm d'; bd.textContent = '✕'; bd.title = TT('Убрать'); bd.disabled = batchRunning || it.status === 'uploading';
+    bd.onclick = () => {
+      if (editBatchId === it.id) editBatchId = 0;
+      batchQueue = batchQueue.filter(x => x.id !== it.id);
+      renderBatch(); updateUpButtons();
+    };
+    row.appendChild(bd);
+    card.appendChild(row);
+    list.appendChild(card);
+  }
+  updateBatchButtons();
+}
+
+async function addFilesToBatch(fileList) {
+  const files = Array.from(fileList || []).filter(f => f && (f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name)));
+  if (!files.length) { toast(TT('Не выбрано ни одной картинки'), true); return; }
+  $('batchDet').open = true;
+  batchConverting = true; updateBatchButtons(); updateUpButtons();
+  let added = 0;
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      $('batchRes').className = 'n';
+      $('batchRes').textContent = TT('Конвертация ') + (i + 1) + '/' + files.length + ': ' + f.name + '…';
+      await sleep(0);
+      try {
+        const bmp = await createImageBitmap(f);
+        const slot = pickNextBatchSlot();
+        const res = renderBitmapToFrame(bmp, null, false);
+        batchQueue.push({ id: batchNextId++, slot, name: f.name, bmp, crop: null, asExact: false, frame: res.frame, thumb: res.thumb, pal: res.pal, orient: res.orient, status: 'queued', err: '' });
+        added++;
+        renderBatch();
+      } catch (e) {
+        log(TT('Не удалось открыть картинку: ') + f.name + ': ' + e.message);
+      }
+    }
+    $('batchRes').textContent = '';
+    if (added) {
+      toast(TT('Добавлено в очередь: ') + added);
+      $('batchDet').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  } finally {
+    batchConverting = false; updateBatchButtons(); updateUpButtons();
+  }
+}
+
+$('bBatchOpen').onclick = () => { $('batchDet').open = true; $('batchDet').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+$('bBatchPick').onclick = () => $('batchFiles').click();
+$('batchFiles').onchange = e => { if (e.target.files && e.target.files.length) addFilesToBatch(e.target.files); e.target.value = ''; };
+(() => {
+  const dz = $('batchDrop');
+  dz.onclick = () => { if (!batchRunning && !batchConverting) $('batchFiles').click(); };
+  ['dragenter', 'dragover'].forEach(n => dz.addEventListener(n, e => { e.preventDefault(); dz.classList.add('drop'); }));
+  ['dragleave', 'drop'].forEach(n => dz.addEventListener(n, e => { e.preventDefault(); dz.classList.remove('drop'); }));
+  dz.addEventListener('drop', e => { if (!batchRunning && !batchConverting && e.dataTransfer && e.dataTransfer.files.length) addFilesToBatch(e.dataTransfer.files); });
+})();
+
+$('bAddQueue').onclick = () => {
+  if (!src || !lastFrame || batchRunning || batchConverting) return;
+  const slot = +$('upSlot').value || 1;
+  const frame = lastFrame.slice();
+  const pal = curPalette().map(c => c.slice());
+  const thumb = idxToCanvas(lastIdx, P.simPanel ? PALETTES.panel.c : pal, 240, 116).toDataURL('image/png');
+  const crop = { zoom: P.zoom, panX: P.panX, panY: P.panY, rot: P.rot, flipH: P.flipH, flipV: P.flipV };
+  const name = srcName || TT('картинка');
+  const existing = editBatchId ? batchQueue.find(x => x.id === editBatchId) : null;
+  if (existing) {
+    Object.assign(existing, { slot, name, bmp: src, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, status: 'queued', err: '' });
+    editBatchId = 0;
+    toast(TT('Элемент очереди обновлён'));
+  } else {
+    batchQueue.push({ id: batchNextId++, slot, name, bmp: src, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, status: 'queued', err: '' });
+    toast(TT('Кадр добавлен в очередь (слот ') + slot + ')');
+    const nextSlot = pickNextBatchSlot();
+    $('upSlot').value = String(nextSlot); lsSet('gs.slot', nextSlot);
+    $('convTitle').textContent = TT('Редактор кадра · слот ') + nextSlot;
+  }
+  $('batchDet').open = true;
+  renderBatch(); updateUpButtons();
+};
+
+$('bBatchReconv').onclick = async () => {
+  if (batchRunning || batchConverting) return;
+  const targets = batchQueue.filter(it => it.status !== 'done' && it.bmp);
+  if (!targets.length) return;
+  batchConverting = true; updateBatchButtons(); updateUpButtons();
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      const it = targets[i];
+      $('batchRes').className = 'n';
+      $('batchRes').textContent = TT('Конвертация ') + (i + 1) + '/' + targets.length + ': ' + it.name + '…';
+      await sleep(0);
+      const res = renderBitmapToFrame(it.bmp, it.crop, it.asExact);
+      it.frame = res.frame; it.thumb = res.thumb; it.pal = res.pal; it.orient = res.orient;
+      if (it.status === 'error') { it.status = 'queued'; it.err = ''; }
+      renderBatch();
+    }
+    $('batchRes').textContent = '';
+    toast(TT('Очередь пересчитана (') + targets.length + ')');
+  } finally {
+    batchConverting = false; updateBatchButtons(); updateUpButtons();
+  }
+};
+
+$('bBatchAutoSlot').onclick = () => {
+  if (batchRunning || batchConverting) return;
+  const used = new Set();
+  for (const it of batchQueue) {
+    if (it.status === 'done') continue;
+    let pick = 0;
+    for (let s = 1; s <= SLOTS; s++) if (!used.has(s) && !(tag.slots[s] && tag.slots[s].valid)) { pick = s; break; }
+    if (!pick) for (let s = 1; s <= SLOTS; s++) if (!used.has(s)) { pick = s; break; }
+    if (!pick) pick = (used.size % SLOTS) + 1;
+    it.slot = pick; used.add(pick);
+  }
+  renderBatch(); toast(TT('Назначены свободные слоты'));
+};
+$('bBatchClearDone').onclick = () => { batchQueue = batchQueue.filter(it => it.status !== 'done'); renderBatch(); updateUpButtons(); };
+$('bBatchClear').onclick = () => { editBatchId = 0; batchQueue = []; $('batchRes').textContent = ''; renderBatch(); updateUpButtons(); };
+
+$('bBatchUpload').onclick = async () => {
+  const pending = batchQueue.filter(it => it.status !== 'done');
+  if (batchRunning || batchConverting || !pending.length || !connected()) return;
+  batchRunning = true; batchStop = false;
+  updateBatchButtons(); updateUpButtons(); updateOtaButtons();
+  $('batchRes').textContent = '';
+  const totalBytes = pending.reduce((acc, it) => acc + it.frame.length, 0);
+  let okCnt = 0, errCnt = 0, uploadedMask = 0, lastOkSlot = 0, showStarted = false, bytesBefore = 0;
+  try {
+    for (let i = 0; i < pending.length; i++) {
+      if (batchStop || !connected()) break;
+      const it = pending[i];
+      it.status = 'uploading'; it.err = ''; renderBatch();
+      try {
+        const r = await uploadData(it.frame, 1, it.slot, f => {
+          const doneB = bytesBefore + Math.round(f * it.frame.length);
+          progPct('batch', TT('Очередь ') + (i + 1) + '/' + pending.length + ' · ' + TT('слот ') + it.slot, (doneB / totalBytes) * 100, doneB, totalBytes);
+        });
+        if (!r.ok) throw new Error(TT('проверка CRC: не совпал'));
+        queue = []; await sendRetry([0x24, it.slot], true);
+        const v = await expect(a => a[0] === 0xA4, 15000);
+        if (!v || v[2] !== 0) throw new Error(TT('ошибка проверки').trim());
+        await LIB.put({ slot: it.slot, name: it.name, crc: r.crc, total: r.total, thumb: it.thumb, frame: it.frame.buffer.slice(0), pal: it.pal, orient: it.orient, ts: Date.now() });
+        it.status = 'done'; okCnt++; uploadedMask |= (1 << it.slot); lastOkSlot = it.slot;
+      } catch (e) {
+        if (batchStop || !connected()) { it.status = 'queued'; it.err = e.message; renderBatch(); break; }
+        it.status = 'error'; it.err = e.message; errCnt++;
+      }
+      renderBatch(); renderTiles();
+      bytesBefore += it.frame.length;
+      if (i + 1 < pending.length && !batchStop && connected()) await sleep(150);
+    }
+    if (okCnt > 0 && connected()) {
+      if ($('batchInclList').checked && tag.cfg) {
+        await sendCfgObj(Object.assign({}, tag.cfg, { mask: tag.cfg.mask | uploadedMask }));
+        await sleep(250);
+      }
+      await cmd([0x31]);
+      if ($('batchShowLast').checked && !batchStop && lastOkSlot && connected()) {
+        progOff('batch');
+        progPct('pn', TT('Экран обновляется: ') + TT('ожидание'), 2, 0, 0);
+        await sleep(350);
+        if (connected()) { await cmd([0x32, lastOkSlot], TT('показ')); showStarted = true; await sleep(250); if (connected()) cmd([0x30]); }
+        else progOff('pn');
+      }
+    }
+    const stopped = batchStop || !connected();
+    const summary = stopped
+      ? TT('Пакетная загрузка остановлена: загружено ') + okCnt + TT(' из ') + pending.length
+      : TT('Пакетная загрузка: готово ') + okCnt + TT(' из ') + pending.length + (errCnt ? TT(', ошибок ') + errCnt : '');
+    $('batchRes').textContent = summary;
+    $('batchRes').className = 'n ' + (errCnt || stopped ? 'bad' : 'ok');
+    toast(summary, errCnt > 0 || (stopped && okCnt === 0));
+  } finally {
+    batchRunning = false; batchStop = false;
+    progOff('batch');
+    if (!showStarted) progOff('pn');
+    updateBatchButtons(); updateUpButtons(); updateOtaButtons();
+    renderBatch(); renderTiles(); renderWiz();
+  }
+};
 
 $('bUpload').onclick = async () => {
-  if (upRunning || !src || !lastFrame) return;
+  if (upRunning || batchRunning || !src || !lastFrame) return;
   const slot = +$('upSlot').value, frame = lastFrame.slice(), name = srcName || TT('картинка'), pal = curPalette().map(c => c.slice()), orient = P.orient;
   const thumbCv = idxToCanvas(lastIdx, P.simPanel ? PALETTES.panel.c : curPalette(), 240, 85);
-  upRunning = true; $('bUpload').disabled = true; $('bUpStop').disabled = false; $('upRes').textContent = '';
+  upRunning = true; $('bUpload').disabled = true; $('bUpStop').disabled = false; $('upRes').textContent = ''; updateBatchButtons();
   let showStarted = false;
   try {
     const r = await uploadData(frame, 1, slot, f => progPct('up', TT('Загрузка в слот ') + slot, f * 100, Math.round(f * frame.length), frame.length));
@@ -2030,7 +2366,7 @@ $('bUpload').onclick = async () => {
     progOff('up');
     if (!showStarted) progOff('pn');
     $('bUpStop').disabled = true;
-    updateUpButtons(); renderTiles(); renderWiz();
+    updateUpButtons(); updateBatchButtons(); renderTiles(); renderWiz();
   }
 };
 
@@ -2045,8 +2381,8 @@ $('otaFile').onchange = async e => {
   updateOtaButtons();
 };
 $('bOtaStart').onclick = async () => {
-  if (otaRunning || !otaValid || !otaBuf) return;
-  otaRunning = true; $('bOtaStart').disabled = true; $('bOtaStop').disabled = false; $('otaRes').textContent = '';
+  if (otaRunning || batchRunning || !otaValid || !otaBuf) return;
+  otaRunning = true; $('bOtaStart').disabled = true; $('bOtaStop').disabled = false; $('otaRes').textContent = ''; updateBatchButtons();
   try {
     const r = await uploadData(otaBuf, 2, 0, f => progPct('ota', TT('Загрузка OTA-прошивки'), f * 100, Math.round(f * otaBuf.length), otaBuf.length));
     if (!r.ok) throw new Error(TT('проверка CRC: не совпал'));
@@ -2058,7 +2394,7 @@ $('bOtaStart').onclick = async () => {
     $('otaRes').className = 'n bad';
     toast(e.message, true);
   } finally {
-    otaRunning = false; progOff('ota'); $('bOtaStop').disabled = true; updateOtaButtons();
+    otaRunning = false; progOff('ota'); $('bOtaStop').disabled = true; updateOtaButtons(); updateBatchButtons();
   }
 };
 
@@ -2109,7 +2445,7 @@ function applyLang() {
   if (keep.cInt) $('cInt').value = keep.cInt;
   if (keep.cTx) $('cTx').value = keep.cTx;
   fillCfg(); renderBatt();
-  renderTiles(); renderSlotsNote(); renderTag(); renderSlideInfo(); renderHw();
+  renderTiles(); renderBatch(); renderSlotsNote(); renderTag(); renderSlideInfo(); renderHw();
   renderDanger(); renderWarn(); setConn(connected());
   nfcKindUi(); renderNfc(); renderNfc2(true);
   if (!otaBuf) $('otaInfo').textContent = TT('файл не выбран');
