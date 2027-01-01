@@ -931,9 +931,10 @@ function dotgain(adj, s) {
   if (!s) return adj;
   const k = s / 100, N = W * H, out = new Float32Array(adj.length), ienc = v => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
   for (let i = 0; i < N; i++) {
-    const r = lin8(adj[i * 3]), g = lin8(adj[i * 3 + 1]), b = lin8(adj[i * 3 + 2]), L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    if (L < 1e-5) { out[i * 3] = adj[i * 3]; out[i * 3 + 1] = adj[i * 3 + 1]; out[i * 3 + 2] = adj[i * 3 + 2]; continue; }
-    const sc = (L + k * (dgInv(L) - L)) / L;
+    // Scale by max-channel value V so dark saturated colors (e.g. K->R) keep hue and never clip while greys (r=g=b=L) stay exact
+    const r = lin8(adj[i * 3]), g = lin8(adj[i * 3 + 1]), b = lin8(adj[i * 3 + 2]), V = Math.max(r, g, b);
+    if (V < 1e-5) { out[i * 3] = adj[i * 3]; out[i * 3 + 1] = adj[i * 3 + 1]; out[i * 3 + 2] = adj[i * 3 + 2]; continue; }
+    const sc = (V + k * (dgInv(V) - V)) / V;
     out[i * 3] = ienc(Math.min(1, r * sc)); out[i * 3 + 1] = ienc(Math.min(1, g * sc)); out[i * 3 + 2] = ienc(Math.min(1, b * sc));
   }
   return out;
