@@ -445,7 +445,7 @@ const EN_JS = new Map([
   ['Ретро-растр','Retro halftone'], ['Упорядоченный дизеринг Байера.','Ordered Bayer dithering.'],
   ['Вписывание','Fit'], ['Заполнить (обрезать лишнее)','Fill (crop excess)'], ['Вписать целиком (поля)','Fit whole (margins)'], ['Растянуть','Stretch'],
   ['Цвет полей','Margin color'], ['Чёрный','Black'], ['Белый','White'], ['Жёлтый','Yellow'], ['Красный','Red'],
-  ['Масштаб','Zoom'], ['Раскладка шлейфа','Flex cable'], ['обычная (по умолчанию)','normal (default)'], ['инверсная (справа)','inverted (right)'],
+  ['Масштаб','Zoom'], ['Поворот','Rotation'], ['Раскладка шлейфа','Flex cable'], ['обычная (по умолчанию)','normal (default)'], ['инверсная (справа)','inverted (right)'],
   ['Насыщенность','Saturation'], ['Контраст','Contrast'], ['Яркость','Brightness'], ['Гамма','Gamma'], ['Резкость','Sharpness'],
   ['Авто-уровни','Auto levels'], ['растянуть тона по гистограмме','stretch histogram'],
   ['Палитра','Palette'], ['Выбор цвета','Color matching'], ['Лаб (как видит глаз)','Lab (perceptual)'], ['RGB в линейном свете','Linear RGB'],
@@ -756,13 +756,15 @@ const PRESETS = {
   retro: { label: 'Ретро-растр', note: 'Упорядоченный дизеринг Байера.', v: { pal: 'ideal', sat: 180, contrast: 15, bright: 0, gamma: 1, sharp: 0, auto: true, algo: 'bayer8', strength: 100, dgain: 100, serp: false, dist: 'lab', en: [true, true, true, true] } }
 };
 const DEF = { fit: 'cover', bg: 0, zoom: 1, panX: 0, panY: 0, rot: 0, flipH: false, flipV: false, orient: 'left', bright: 0, contrast: 22, gamma: 1, sat: 230, sharp: 20, auto: true, pal: 'ideal', dist: 'lab', algo: 'fs', strength: 85, dgain: 100, serp: true, en: [true, true, true, true], cust: PALETTES.custom.c.map(c => c.slice()), simPanel: false, scale: 'fit', preset: 'vivid' };
+function normRot(v) { v = Number(v) || 0; while (v > 180) v -= 360; while (v < -180) v += 360; return Math.round(v * 10) / 10; }
 const P = Object.assign({}, DEF, lsGet('gs.params', {}));
-P.en = (P.en || DEF.en).slice(0, 4); P.cust = (P.cust || DEF.cust).map(c => c.slice());
+P.en = (P.en || DEF.en).slice(0, 4); P.cust = (P.cust || DEF.cust).map(c => c.slice()); P.rot = normRot(P.rot);
 const CTRL = {
   'c-frame': [
     { k: 'fit', t: 'sel', l: 'Вписывание', o: { cover: 'Заполнить (обрезать лишнее)', contain: 'Вписать целиком (поля)', stretch: 'Растянуть' } },
     { k: 'bg', t: 'sel', l: 'Цвет полей', o: { 0: 'Чёрный', 1: 'Белый', 2: 'Жёлтый', 3: 'Красный' } },
-    { k: 'zoom', t: 'rng', l: 'Масштаб', min: 0.3, max: 6, step: 0.01, fine: 0.1, f: v => v.toFixed(2) + '×' }
+    { k: 'zoom', t: 'rng', l: 'Масштаб', min: 0.3, max: 6, step: 0.01, fine: 0.1, f: v => v.toFixed(2) + '×' },
+    { k: 'rot', t: 'rng', l: 'Поворот', min: -180, max: 180, step: 1, fine: 1, f: v => (v > 0 ? '+' : '') + v + '°' }
   ],
   'c-tone': [
     { k: 'sat', t: 'rng', l: 'Насыщенность', min: 0, max: 400, step: 1, fine: 10, f: v => v + '%' },
@@ -869,6 +871,7 @@ function snapParams(resetCrop) {
 function applyParams(snap) {
   if (!snap) return;
   for (const k of SNAP_KEYS) if (snap[k] !== undefined) P[k] = snap[k];
+  P.rot = normRot(P.rot);
   if (Array.isArray(snap.en) && snap.en.length >= 4) P.en = snap.en.slice(0, 4).map(Boolean);
   if (Array.isArray(snap.cust) && snap.cust.length >= 4) P.cust = snap.cust.slice(0, 4).map(c => c.slice(0, 3));
   writeCtls();
@@ -914,6 +917,7 @@ function loadIntoEditor({ bmp, blob, name, slot, params, asExact, batchId }) {
   else {
     P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false;
     ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×';
+    ctlEls.rot.el.value = 0; ctlEls.rot.out.textContent = '0°';
     saveParams();
   }
   $('srcName').textContent = srcName + ' · ' + (bmp.width || bmp.naturalWidth) + '×' + (bmp.height || bmp.naturalHeight);
@@ -934,7 +938,9 @@ function renderBase() {
   const bgc = PALETTES.ideal.c[P.bg];
   bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.fillStyle = 'rgb(' + bgc.join(',') + ')'; bctx.fillRect(0, 0, W, H);
   if (!src) return;
-  const iw = src.width || src.naturalWidth, ih = src.height || src.naturalHeight, sw = P.rot % 180 ? ih : iw, sh = P.rot % 180 ? iw : ih;
+  const iw = src.width || src.naturalWidth, ih = src.height || src.naturalHeight;
+  const rad = P.rot * Math.PI / 180, ca = Math.abs(Math.cos(rad)), sa = Math.abs(Math.sin(rad));
+  const sw = iw * ca + ih * sa, sh = iw * sa + ih * ca;
   let sx, sy;
   if (P.fit === 'stretch') { sx = W / sw * P.zoom; sy = H / sh * P.zoom; }
   else { const s = (P.fit === 'cover' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh)) * P.zoom; sx = sy = s; }
@@ -1298,11 +1304,12 @@ $('bPaste').onclick = async () => {
   catch (e) { toast(TT('Нажмите Ctrl+V на странице')); }
 };
 $('bDemo').onclick = async () => setSource(await createImageBitmap(demoImage()), TT('пример'), false);
-$('bRotL').onclick = () => { P.rot = (P.rot + 270) % 360; schedule(); saveParams(); };
-$('bRotR').onclick = () => { P.rot = (P.rot + 90) % 360; schedule(); saveParams(); };
+function setRot(v) { P.rot = normRot(v); ctlEls.rot.el.value = P.rot; ctlEls.rot.out.textContent = (P.rot > 0 ? '+' : '') + P.rot + '°'; schedule(); saveParams(); }
+$('bRotL').onclick = () => setRot(P.rot - 90);
+$('bRotR').onclick = () => setRot(P.rot + 90);
 $('bFlipH').onclick = () => { P.flipH = !P.flipH; schedule(); saveParams(); };
 $('bFlipV').onclick = () => { P.flipV = !P.flipV; schedule(); saveParams(); };
-$('bView').onclick = () => { P.zoom = 1; P.panX = 0; P.panY = 0; ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×'; schedule(); saveParams(); };
+$('bView').onclick = () => { P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false; ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×'; ctlEls.rot.el.value = 0; ctlEls.rot.out.textContent = '0°'; schedule(); saveParams(); };
 $('bPng').onclick = () => pv.toBlob(b => { if (b) download(b, 'gecko-slide.png'); });
 $('bBin').onclick = () => { if (lastFrame) download(new Blob([lastFrame]), 'slide-frame-' + h8(crc32(lastFrame)) + '.bin'); };
 

@@ -1,7 +1,7 @@
 /* Gecko Slide · SES V300: service worker (офлайн-режим). Репозиторий steanlab/SESoid, файл docs/sw.js.
    Страница (index.html) берётся сначала из сети, при отсутствии сети — из кэша, поэтому обновления приходят сразу, как только есть интернет.
    Остальное (иконки, манифест) — из кэша с фоновым обновлением. Для сброса кэша поменяйте CACHE. */
-const CACHE = 'gecko-slide-v8';
+const CACHE = 'gecko-slide-v9';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
