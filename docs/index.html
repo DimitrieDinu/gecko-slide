@@ -729,10 +729,13 @@ function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 const PALETTES = {
   ideal: { name: 'Идеальная (максимальная насыщенность)', c: [[0, 0, 0], [255, 255, 255], [255, 236, 0], [255, 0, 0]] },
-  // Calibrated for V300 3.5" BWRY (0x0B04) from 3-shot 4000K linear RAW DNG (Adobe DNG 1.4 ForwardMatrix + BPC, cross-checked vs Pro JPG)
-  panel: { name: 'Реальная панель (по калибровочному снимку)', c: [[38, 30, 37], [231, 231, 231], [231, 170, 15], [165, 54, 54]] },
+  // Calibrated for V300 3.5" BWRY (0x0B04) from 3-shot 5000K daylight linear RAW DNG (Adobe DNG 1.4 ForwardMatrix + radial vignette correction)
+  // White-adapted neutral W=[231,231,231] for perceptual Lab quantization (avoids tinting pure white areas)
+  panel: { name: 'Реальная панель (по калибровочному снимку)', c: [[59, 53, 58], [231, 231, 231], [239, 169, 0], [156, 64, 64]] },
   custom: { name: 'Своя', c: [[0, 0, 0], [255, 255, 255], [255, 236, 0], [255, 0, 0]] }
 };
+// True un-adapted 5000K daylight appearance for on-screen panel simulation (warm ivory paper + neutral charcoal black)
+const PANEL_SIM = [[61, 52, 53], [239, 231, 211], [246, 167, 0], [160, 62, 56]];
 const ALGOS = { none: 'Нет (ближайший цвет)', fs: 'Флойд — Стейнберг', jjn: 'Джарвис — Джудис — Нинке', stucki: 'Штуки', burkes: 'Беркс', atkinson: 'Аткинсон (мягкий, светлые тона)', sierralite: 'Sierra Lite', bayer4: 'Упорядоченный Байер 4×4', bayer8: 'Упорядоченный Байер 8×8', noise: 'Шум (интерлейс-градиент)' };
 const KERNELS = {
   fs: { d: 16, k: [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]] },
@@ -982,8 +985,8 @@ function lab(r, g, b, o) {
   const fx = fcb((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), fy = fcb(0.2126 * r + 0.7152 * g + 0.0722 * b), fz = fcb((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
   o[0] = 116 * fy - 16; o[1] = 500 * (fx - fy); o[2] = 200 * (fy - fz);
 }
-// Measured 9-step K->W linear photon luminance curve from 3-shot 4000K RAW DNG (std <= 0.003 across shots)
-const DG_F = [0, 0.040, 0.094, 0.166, 0.261, 0.429, 0.627, 0.807, 1];
+// Measured 9-step K->W linear photon luminance curve from 3-shot 5000K daylight RAW DNG (std <= 0.007; agrees within 0.007 with 4000K set)
+const DG_F = [0, 0.037, 0.089, 0.160, 0.258, 0.436, 0.628, 0.808, 1];
 function dgInv(t) { if (t <= 0) return 0; for (let i = 0; i < 8; i++) if (t <= DG_F[i + 1]) return (i + (t - DG_F[i]) / (DG_F[i + 1] - DG_F[i])) / 8; return 1; }
 function dotgain(adj, s) {
   if (!s) return adj;
@@ -1043,7 +1046,7 @@ function quantize(adj, forceFull) {
   return idx;
 }
 function drawOut(idx) {
-  const pal = P.simPanel ? PALETTES.panel.c : curPalette(), img = pctx.createImageData(W, H), d = img.data;
+  const pal = P.simPanel ? PANEL_SIM : curPalette(), img = pctx.createImageData(W, H), d = img.data;
   for (let i = 0; i < W * H; i++) { const c = pal[idx[i]]; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; }
   pctx.putImageData(img, 0, 0);
   pv.style.width = P.scale === 'one' ? W + 'px' : '100%'; $('pvwrap').style.overflow = P.scale === 'one' ? 'auto' : 'hidden';
@@ -2268,7 +2271,7 @@ function renderBitmapToFrame(bmp, crop, asExact) {
     const idx = quantize(adj, false);
     const frame = buildFrame(idx, P.orient);
     const pal = curPalette().map(c => c.slice());
-    const thumb = idxToCanvas(idx, P.simPanel ? PALETTES.panel.c : pal, 240, 116).toDataURL('image/png');
+    const thumb = idxToCanvas(idx, P.simPanel ? PANEL_SIM : pal, 240, 116).toDataURL('image/png');
     return { frame, thumb, pal, orient: P.orient };
   } finally {
     src = keepSrc; exactOnce = keepExact; Object.assign(P, keepCrop);
@@ -2497,7 +2500,7 @@ $('bAddQueue').onclick = async () => {
   const slot = +$('upSlot').value || 1;
   const bmp = src, frame = lastFrame.slice();
   const pal = curPalette().map(c => c.slice());
-  const thumb = idxToCanvas(lastIdx, P.simPanel ? PALETTES.panel.c : pal, 240, 116).toDataURL('image/png');
+  const thumb = idxToCanvas(lastIdx, P.simPanel ? PANEL_SIM : pal, 240, 116).toDataURL('image/png');
   const params = snapParams(false);
   const crop = { zoom: P.zoom, panX: P.panX, panY: P.panY, rot: P.rot, flipH: P.flipH, flipV: P.flipV };
   const name = srcName || TT('картинка');
@@ -2644,7 +2647,7 @@ $('bUpload').onclick = async () => {
   if (upRunning || batchRunning || !src || !lastFrame) return;
   const slot = +$('upSlot').value, frame = lastFrame.slice(), rawCrc = crc32(frame), name = srcName || TT('картинка'), pal = curPalette().map(c => c.slice()), orient = P.orient;
   const upBmp = src, upBlob = srcBlob, upParams = snapParams(false), upExact = !!exactOnce;
-  const thumbCv = idxToCanvas(lastIdx, P.simPanel ? PALETTES.panel.c : curPalette(), 240, 116);
+  const thumbCv = idxToCanvas(lastIdx, P.simPanel ? PANEL_SIM : curPalette(), 240, 116);
   upRunning = true; $('bUpload').disabled = true; $('bUpStop').disabled = false; $('upRes').textContent = ''; updateBatchButtons();
   let showStarted = false;
   try {
