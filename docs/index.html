@@ -75,6 +75,7 @@
   .edit-tune { min-width:0; }
   @media (max-width:860px) { .grid, .edit-grid { grid-template-columns:1fr; } }
   #pvwrap { position:relative; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#000; touch-action:pan-y; }
+  #srcName { overflow-wrap:anywhere; }
   #pvwrap.has-src { touch-action:none; }
   #pvwrap.drop { outline:3px dashed var(--acc); outline-offset:-3px; }
   #pv { display:block; width:100%; height:auto; image-rendering:pixelated; cursor:grab; aspect-ratio:480/232; }
@@ -544,7 +545,9 @@ const EN_JS = new Map([
   [' · пул flash: свободно ',' · flash pool: free '], [' секторов (',' sectors ('], [' КиБ), слайдов: ',' KiB), slides: '],
   ['Динамический пул flash (до ','Dynamic flash pool (up to '], [' слотов, сжатие GSZ1): свободно ',' slots, GSZ1 compression): free '], [' КиБ).',' KiB).'],
   ['В очереди: ','Queued: '], [' · сжатие…',' · compressing…'], [' · перезапишет ',' · overwrites '],
-  ['Flash метки: ','Tag flash: '], [' свободно)',' free)'], ['Не хватает ','Overflows tag flash by '], [' (свободно ',' (free '], ['нетто ','net '], ['перезапись','overwrite']
+  ['Flash метки: ','Tag flash: '], [' свободно)',' free)'], ['Не хватает ','Overflows tag flash by '], [' (свободно ',' (free '], ['нетто ','net '], ['перезапись','overwrite'],
+  ['Открыть сохранённый оригинал и настройки в редакторе','Open saved original and settings in editor'],
+  ['Оригинал и настройки слота ','Saved original and settings of slot '], [' загружены в редактор',' loaded into editor']
 ]);
 
 const EN_HTML = new Map([
@@ -851,11 +854,45 @@ function drawPalSw() {
   }
 }
 function saveParams() { lsSet('gs.params', Object.assign({}, P)); }
+const SNAP_KEYS = ['fit', 'bg', 'zoom', 'panX', 'panY', 'rot', 'flipH', 'flipV', 'orient', 'bright', 'contrast', 'gamma', 'sat', 'sharp', 'auto', 'pal', 'dist', 'algo', 'strength', 'dgain', 'serp', 'preset'];
+function snapParams(resetCrop) {
+  const s = {};
+  for (const k of SNAP_KEYS) s[k] = P[k];
+  if (resetCrop) { s.zoom = 1; s.panX = 0; s.panY = 0; s.rot = 0; s.flipH = false; s.flipV = false; }
+  s.en = P.en.slice(0, 4);
+  s.cust = P.cust.map(c => c.slice());
+  return s;
+}
+function applyParams(snap) {
+  if (!snap) return;
+  for (const k of SNAP_KEYS) if (snap[k] !== undefined) P[k] = snap[k];
+  if (Array.isArray(snap.en) && snap.en.length >= 4) P.en = snap.en.slice(0, 4).map(Boolean);
+  if (Array.isArray(snap.cust) && snap.cust.length >= 4) P.cust = snap.cust.slice(0, 4).map(c => c.slice(0, 3));
+  writeCtls();
+  saveParams();
+}
+function paramsSummary(p) {
+  if (!p) return '';
+  return (p.algo || 'fs') + ' ' + (p.strength ?? 100) + '% · ' + (p.pal || 'ideal') + ' · ' + (p.dist || 'lab') + ' · sat ' + (p.sat ?? 100) + '% · γ ' + Number(p.gamma ?? 1).toFixed(2);
+}
+async function encodeSrcBlob(bmp, origFile) {
+  if (origFile && origFile.size > 0 && origFile.size <= 800 * 1024) return origFile;
+  if (!bmp) return origFile || null;
+  try {
+    const iw = bmp.width || bmp.naturalWidth || W, ih = bmp.height || bmp.naturalHeight || H;
+    const maxDim = 1200, sc = Math.min(1, maxDim / Math.max(iw, ih));
+    const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(iw * sc)); cv.height = Math.max(1, Math.round(ih * sc));
+    const ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const b = await new Promise(res => cv.toBlob(res, 'image/webp', 0.92));
+    if (b && b.size > 0) return b;
+    return await new Promise(res => cv.toBlob(res, 'image/png'));
+  } catch (e) { return origFile || null; }
+}
 $('bResetParams').onclick = () => { Object.assign(P, JSON.parse(JSON.stringify(DEF))); writeCtls(); schedule(); saveParams(); toast(TT('Параметры сброшены')); };
 
 const pv = $('pv'), pctx = pv.getContext('2d', { willReadFrequently: true });
 const base = document.createElement('canvas'); base.width = W; base.height = H; const bctx = base.getContext('2d', { willReadFrequently: true });
-let src = null, srcName = '', lastIdx = null, lastFrame = null, lastGsz = null, convBusy = false, convAgain = false, exactOnce = false;
+let src = null, srcBlob = null, srcName = '', lastIdx = null, lastFrame = null, lastGsz = null, convBusy = false, convAgain = false, exactOnce = false;
 
 function openConv(slot) {
   if (slot !== undefined && slot !== null) { $('upSlot').value = String(slot); lsSet('gs.slot', +slot); }
@@ -866,19 +903,28 @@ function openConv(slot) {
 }
 $('bConvClose').onclick = () => { $('convCard').hidden = true; };
 
-function setSource(img, name, asExact) {
-  editBatchId = 0;
-  src = img; srcName = name || TT('картинка'); exactOnce = !!asExact;
-  P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false;
-  ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×';
-  $('srcName').textContent = srcName + ' · ' + (img.width || img.naturalWidth) + '×' + (img.height || img.naturalHeight);
+function loadIntoEditor({ bmp, blob, name, slot, params, asExact, batchId }) {
+  openConv(slot);
+  src = bmp; srcBlob = blob || null; srcName = name || TT('картинка'); exactOnce = !!asExact;
+  editBatchId = batchId || 0;
+  if (params) applyParams(params);
+  else {
+    P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false;
+    ctlEls.zoom.el.value = 1; ctlEls.zoom.out.textContent = '1.00×';
+    saveParams();
+  }
+  $('srcName').textContent = srcName + ' · ' + (bmp.width || bmp.naturalWidth) + '×' + (bmp.height || bmp.naturalHeight);
   $('pvhint').style.display = 'none';
   $('pvwrap').classList.add('has-src');
-  openConv(); saveParams(); schedule();
+  schedule(); updateUpButtons();
+}
+
+function setSource(img, name, asExact, blob) {
+  loadIntoEditor({ bmp: img, blob: blob || null, name, params: null, asExact: !!asExact, batchId: 0 });
 }
 async function loadFile(f) {
   if (!f) return;
-  try { const bmp = await createImageBitmap(f); setSource(bmp, f.name, false); log(TT('загружена картинка ') + f.name + ' (' + bmp.width + '×' + bmp.height + ')'); }
+  try { const bmp = await createImageBitmap(f); setSource(bmp, f.name, false, f); log(TT('загружена картинка ') + f.name + ' (' + bmp.width + '×' + bmp.height + ')'); }
   catch (e) { toast(TT('Не удалось открыть картинку: ') + e.message, true); }
 }
 function renderBase() {
@@ -1781,8 +1827,19 @@ function renderTiles() {
     cb.onchange = () => setMask(s, cb.checked);
     lab.append(cb, document.createTextNode(TT(' в слайд-шоу').trim())); card.appendChild(lab);
     const r2 = document.createElement('div'); r2.className = 'row';
-    const mk = (txt, fn, dis, cls) => { const b = document.createElement('button'); b.className = 'sm' + (cls ? ' ' + cls : ''); b.textContent = txt; b.disabled = dis; b.onclick = fn; r2.appendChild(b); };
+    const mk = (txt, fn, dis, cls, title) => { const b = document.createElement('button'); b.className = 'sm' + (cls ? ' ' + cls : ''); b.textContent = txt; b.disabled = dis; if (title) b.title = title; b.onclick = fn; r2.appendChild(b); };
     mk(TT('Показать'), () => cmd([0x32, s], TT('показ')), !connected() || !t || !t.show);
+    if (rec && rec.srcBlob) {
+      const tip = TT('Открыть сохранённый оригинал и настройки в редакторе') + (rec.params ? ' (' + paramsSummary(rec.params) + ')' : '');
+      mk(TT('Редактировать'), async () => {
+        try {
+          const bmp = await createImageBitmap(rec.srcBlob);
+          loadIntoEditor({ bmp, blob: rec.srcBlob, name: rec.name || (TT('Слот ') + s), slot: s, params: rec.params || null, asExact: !!rec.asExact, batchId: 0 });
+          $('convCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          toast(TT('Оригинал и настройки слота ') + s + TT(' загружены в редактор'));
+        } catch (e) { toast(TT('Не удалось открыть картинку: ') + e.message, true); }
+      }, batchRunning || upRunning, '', tip);
+    }
     mk(TT('Заменить'), () => { openConv(s); $('convCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, false);
     mk(TT('Проверить'), () => cmd([0x24, s], TT('проверка')), !connected() || !t || !t.valid);
     mk('PNG', () => rec && downloadRec(rec), !rec);
@@ -2366,16 +2423,9 @@ function renderBatch() {
     row.appendChild(sel);
     if (it.bmp) {
       const be = document.createElement('button'); be.className = 'sm'; be.textContent = TT('Редактировать'); be.disabled = batchRunning || batchConverting;
+      if (it.params) be.title = paramsSummary(it.params);
       be.onclick = () => {
-        openConv(it.slot);
-        src = it.bmp; srcName = it.name; exactOnce = !!it.asExact;
-        if (it.crop) Object.assign(P, it.crop);
-        else { P.zoom = 1; P.panX = 0; P.panY = 0; P.rot = 0; P.flipH = false; P.flipV = false; }
-        editBatchId = it.id;
-        ctlEls.zoom.el.value = P.zoom; ctlEls.zoom.out.textContent = P.zoom.toFixed(2) + '×';
-        $('srcName').textContent = srcName + ' · ' + (src.width || src.naturalWidth) + '×' + (src.height || src.naturalHeight);
-        $('pvhint').style.display = 'none'; $('pvwrap').classList.add('has-src');
-        schedule(); updateUpButtons();
+        loadIntoEditor({ bmp: it.bmp, blob: it.srcBlob || null, name: it.name, slot: it.slot, params: it.params || null, asExact: !!it.asExact, batchId: it.id });
         $('convCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
       row.appendChild(be);
@@ -2409,8 +2459,10 @@ async function addFilesToBatch(fileList) {
       try {
         const bmp = await createImageBitmap(f);
         const slot = pickNextBatchSlot();
+        const params = snapParams(true);
         const res = renderBitmapToFrame(bmp, null, false);
-        const item = { id: batchNextId++, slot, name: f.name, bmp, crop: null, asExact: false, frame: res.frame, thumb: res.thumb, pal: res.pal, orient: res.orient, gz: null, gzDone: false, status: 'queued', err: '' };
+        const sBlob = await encodeSrcBlob(bmp, f);
+        const item = { id: batchNextId++, slot, name: f.name, bmp, srcBlob: sBlob, params, crop: null, asExact: false, frame: res.frame, thumb: res.thumb, pal: res.pal, orient: res.orient, gz: null, gzDone: false, status: 'queued', err: '' };
         item.gz = await compressFrameGSZ1(res.frame); item.gzDone = true;
         batchQueue.push(item);
         added++;
@@ -2440,23 +2492,25 @@ $('batchFiles').onchange = e => { if (e.target.files && e.target.files.length) a
   dz.addEventListener('drop', e => { if (!batchRunning && !batchConverting && e.dataTransfer && e.dataTransfer.files.length) addFilesToBatch(e.dataTransfer.files); });
 })();
 
-$('bAddQueue').onclick = () => {
+$('bAddQueue').onclick = async () => {
   if (!src || !lastFrame || batchRunning || batchConverting) return;
   const slot = +$('upSlot').value || 1;
-  const frame = lastFrame.slice();
+  const bmp = src, frame = lastFrame.slice();
   const pal = curPalette().map(c => c.slice());
   const thumb = idxToCanvas(lastIdx, P.simPanel ? PALETTES.panel.c : pal, 240, 116).toDataURL('image/png');
+  const params = snapParams(false);
   const crop = { zoom: P.zoom, panX: P.panX, panY: P.panY, rot: P.rot, flipH: P.flipH, flipV: P.flipV };
   const name = srcName || TT('картинка');
+  const sBlob = await encodeSrcBlob(bmp, srcBlob);
   const existing = editBatchId ? batchQueue.find(x => x.id === editBatchId) : null;
   let targetItem;
   if (existing) {
-    Object.assign(existing, { slot, name, bmp: src, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, gz: lastGsz, gzDone: !!lastGsz, status: 'queued', err: '' });
+    Object.assign(existing, { slot, name, bmp, srcBlob: sBlob, params, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, gz: lastGsz, gzDone: !!lastGsz, status: 'queued', err: '' });
     targetItem = existing;
     editBatchId = 0;
     toast(TT('Элемент очереди обновлён'));
   } else {
-    targetItem = { id: batchNextId++, slot, name, bmp: src, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, gz: lastGsz, gzDone: !!lastGsz, status: 'queued', err: '' };
+    targetItem = { id: batchNextId++, slot, name, bmp, srcBlob: sBlob, params, crop, asExact: exactOnce, frame, thumb, pal, orient: P.orient, gz: lastGsz, gzDone: !!lastGsz, status: 'queued', err: '' };
     batchQueue.push(targetItem);
     toast(TT('Кадр добавлен в очередь (слот ') + slot + ')');
     const nextSlot = pickNextBatchSlot();
@@ -2479,8 +2533,10 @@ $('bBatchReconv').onclick = async () => {
       $('batchRes').className = 'n';
       $('batchRes').textContent = TT('Конвертация ') + (i + 1) + '/' + targets.length + ': ' + it.name + '…';
       await sleep(0);
-      const res = renderBitmapToFrame(it.bmp, it.crop, it.asExact);
+      const keepCrop = it.params ? { zoom: it.params.zoom, panX: it.params.panX, panY: it.params.panY, rot: it.params.rot, flipH: it.params.flipH, flipV: it.params.flipV } : it.crop;
+      const res = renderBitmapToFrame(it.bmp, keepCrop, it.asExact);
       it.frame = res.frame; it.thumb = res.thumb; it.pal = res.pal; it.orient = res.orient;
+      it.params = Object.assign(snapParams(true), keepCrop || {});
       it.gz = await compressFrameGSZ1(res.frame); it.gzDone = true;
       if (it.status === 'error') { it.status = 'queued'; it.err = ''; }
       renderBatch();
@@ -2537,7 +2593,8 @@ $('bBatchClear').onclick = () => { editBatchId = 0; batchQueue = []; $('batchRes
         queue = []; await sendRetry([0x24, it.slot], true);
         const v = await expect(a => a[0] === 0xA4, 15000);
         if (!v || v[2] !== 0) throw new Error(TT('ошибка проверки').trim());
-        await LIB.put({ slot: it.slot, name: it.name, crc: r.crc, rawCrc, total: r.total, thumb: it.thumb, frame: it.frame.buffer.slice(0), pal: it.pal, orient: it.orient, ts: Date.now() });
+        const sBlob = it.srcBlob || await encodeSrcBlob(it.bmp, null);
+        await LIB.put({ slot: it.slot, name: it.name, crc: r.crc, rawCrc, total: r.total, thumb: it.thumb, frame: it.frame.buffer.slice(0), pal: it.pal, orient: it.orient, ts: Date.now(), params: it.params || null, asExact: !!it.asExact, srcBlob: sBlob });
         const newSecs = sldSectorsFor(r.total);
         if (tag.pool && supportsSld2()) {
           const prevSecs = (tag.slots[it.slot] && tag.slots[it.slot].valid) ? (tag.slots[it.slot].sectors || 7) : 0;
@@ -2586,6 +2643,7 @@ $('bBatchClear').onclick = () => { editBatchId = 0; batchQueue = []; $('batchRes
 $('bUpload').onclick = async () => {
   if (upRunning || batchRunning || !src || !lastFrame) return;
   const slot = +$('upSlot').value, frame = lastFrame.slice(), rawCrc = crc32(frame), name = srcName || TT('картинка'), pal = curPalette().map(c => c.slice()), orient = P.orient;
+  const upBmp = src, upBlob = srcBlob, upParams = snapParams(false), upExact = !!exactOnce;
   const thumbCv = idxToCanvas(lastIdx, P.simPanel ? PALETTES.panel.c : curPalette(), 240, 116);
   upRunning = true; $('bUpload').disabled = true; $('bUpStop').disabled = false; $('upRes').textContent = ''; updateBatchButtons();
   let showStarted = false;
@@ -2599,7 +2657,8 @@ $('bUpload').onclick = async () => {
       const v = await expect(a => a[0] === 0xA4, 15000);
       if (!v || v[2] !== 0) { msg += TT(' ошибка проверки'); r.ok = false; }
       else {
-        await LIB.put({ slot, name, crc: r.crc, rawCrc, total: r.total, thumb: thumbCv.toDataURL('image/png'), frame: frame.buffer, pal, orient, ts: Date.now() });
+        const sBlob = await encodeSrcBlob(upBmp, upBlob);
+        await LIB.put({ slot, name, crc: r.crc, rawCrc, total: r.total, thumb: thumbCv.toDataURL('image/png'), frame: frame.buffer, pal, orient, ts: Date.now(), params: upParams, asExact: upExact, srcBlob: sBlob });
         if ($('upList').checked && tag.cfg) { await sendCfgObj(Object.assign({}, tag.cfg, { mask: (tag.cfg.mask | (1 << slot)) >>> 0 })); await sleep(300); }
         await cmd([0x31]);
         if ($('upShow').checked && connected()) {
